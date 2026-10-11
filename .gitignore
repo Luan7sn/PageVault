@@ -1,0 +1,19 @@
+node_modules
+dist
+dist-ssr
+*.local
+.env
+.env.*
+
+# Rust build output
+src-tauri/target
+src-tauri/gen/schemas
+
+# Python bytecode (reference script in legacy/)
+__pycache__/
+*.pyc
+
+# Editors
+.idea/
+*.log
+.DS_Store

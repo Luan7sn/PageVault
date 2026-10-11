@@ -1,0 +1,35 @@
+{
+  "name": "mihon-manager",
+  "version": "0.1.0",
+  "description": "Prepares a doujinshi library for the Mihon/Aniyomi local source: ComicInfo metadata, organization and WebP optimization",
+  "license": "MIT",
+  "private": true,
+  "scripts": {
+    "dev": "vite",
+    "build": "vue-tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "tauri": "tauri"
+  },
+  "dependencies": {
+    "@fontsource-variable/inter": "^5.2.8",
+    "@tauri-apps/api": "^2.11.0",
+    "@tauri-apps/plugin-dialog": "^2.7.1",
+    "@tauri-apps/plugin-fs": "^2.5.1",
+    "@tauri-apps/plugin-http": "^2.5.2",
+    "vue": "3.2.45"
+  },
+  "devDependencies": {
+    "@tailwindcss/postcss": "^4.3.3",
+    "@tauri-apps/cli": "^2.11.2",
+    "@types/node": "^22.20.3",
+    "@vitejs/plugin-vue": "^3.2.0",
+    "jsdom": "^20.0.3",
+    "postcss": "^8.5.16",
+    "tailwindcss": "^4.3.3",
+    "typescript": "4.9.3",
+    "vite": "3.2.4",
+    "vitest": "^0.25.8",
+    "vue-tsc": "1.0.9"
+  }
+}

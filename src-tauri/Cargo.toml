@@ -1,0 +1,57 @@
+[package]
+name = "mihon-manager"
+version = "0.1.0"
+description = "Prepares a doujinshi library for the Mihon/Aniyomi local source: ComicInfo metadata, organization and WebP optimization."
+authors = ["Luan Nascimento"]
+license = "MIT"
+edition = "2021"
+# `fast_image_resize` 6 requires rustc 1.87.
+rust-version = "1.87.0"
+
+# See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
+
+[lib]
+name = "mihon_manager_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2.6.2", features = [] }
+
+[dependencies]
+serde_json = "1.0"
+serde = { version = "1.0", features = ["derive"] }
+log = "0.4"
+tauri = { version = "2.11.2", features = [] }
+tauri-plugin-log = "2"
+tauri-plugin-dialog = "2"
+tauri-plugin-fs = "2"
+# `unsafe-headers` is required for the niyaniya.moe lookup: its API answers 400
+# unless the request carries `Origin: https://niyaniya.moe`, and without the
+# feature the plugin drops the headers the fetch spec calls forbidden (`Origin`
+# among them) before building the request. The hosts the app may reach are still
+# pinned in `capabilities/default.json`, and the E-Hentai request is unaffected
+# (it only sends `Content-Type`, which is not in that list).
+tauri-plugin-http = { version = "2.6", features = ["unsafe-headers"] }
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp", "bmp", "gif", "tiff"] }
+webp = "0.3"
+rayon = "1.10"
+# Packs the chapter folders of the optimized library into `.cbz` archives, the
+# same ZIP container `shutil.make_archive` produced in the original script. No
+# compression feature is enabled on purpose: the pages are already compressed, so
+# the entries are stored as they are (see `write_archive`).
+zip = { version = "2", default-features = false }
+# SIMD (SSE4.1/AVX2/Neon) 8-bit resizer. The `image` feature only adds the
+# `IntoImageView`/`IntoImageViewMut` impls for the `image` crate types; the
+# `rayon` feature is deliberately left off, because the parallelism is already
+# handled per file by rayon in `commands.rs`.
+fast_image_resize = { version = "6.1", features = ["image"] }
+
+[profile.dev]
+# Keep this crate fast to rebuild, but never run the heavy dependencies (libwebp
+# C code, JPEG/PNG decoders, the resizer) in a debug build: those are the hot
+# loops of the optimizer, and `cc` compiles the C code without any `/O` flag
+# (i.e. `/Od`) when `OPT_LEVEL` is 0.
+opt-level = 1
+
+[profile.dev.package."*"]
+opt-level = 3
