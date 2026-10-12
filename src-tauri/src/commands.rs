@@ -59,6 +59,9 @@ pub struct OptimizeCount {
     pub total: usize,
 }
 
+/// The files one doujinshi still has to process, under the name of its folder.
+type FolderTasks = (String, Vec<(PathBuf, PathBuf)>);
+
 /// Resize and encoder policy of a run, read from the stored settings so the user
 /// can retune it without rebuilding the app.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -487,7 +490,7 @@ fn optimize(app: AppHandle) -> Result<String, String> {
 
     let skipped_folders = total_folders - folders.len();
 
-    let collected: Result<Vec<(String, Vec<(PathBuf, PathBuf)>)>, String> = folders
+    let collected: Result<Vec<FolderTasks>, String> = folders
         .par_iter()
         .map(|(name, source, destination)| {
             collect_tasks(source, destination)
@@ -2390,8 +2393,7 @@ mod tests {
                 }
 
                 println!(
-                    "{}({}) -> {:>7} KiB -> {:>7} KiB ({:>5.1}%) {:?}",
-                    format!("{}/", name),
+                    "{name}/({}) -> {:>7} KiB -> {:>7} KiB ({:>5.1}%) {:?}",
                     folder_name(file),
                     before / 1024,
                     after / 1024,
