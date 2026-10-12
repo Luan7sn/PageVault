@@ -161,11 +161,9 @@ function handleNumberChange(key: PolicyKey, event: Event) {
   const value = Math.min(field.max, Math.max(field.min, parsed))
   input.value = String(value)
 
+  // One indexed write covers the three counters: they all hold a number.
   const next: AppSettings = { ...current }
-
-  if (key === 'maxWidth') next.maxWidth = value
-  else if (key === 'webpQuality') next.webpQuality = value
-  else next.webpMethod = value
+  next[key] = value
 
   draftSettings.value = next
 }
@@ -319,7 +317,7 @@ onMounted(async () => {
 })
 </script>
 <template>
-  <section class="panel">
+  <section class="panel fade-in">
     <div class="flex flex-col gap-4">
       <!-- Header with buttons -->
       <div class="flex flex-wrap items-center justify-between gap-2">
@@ -346,7 +344,7 @@ onMounted(async () => {
 
       <!-- Path settings -->
       <details class="panel-inset">
-        <summary class="cursor-pointer text-sm font-semibold text-zinc-200">Folders and optimizer</summary>
+        <summary class="cursor-pointer text-sm font-semibold text-zinc-200 marker:text-zinc-600">Folders and optimizer</summary>
         <div class="flex flex-col gap-2 mt-3">
           <div
             v-for="field in pathFields"
@@ -359,6 +357,7 @@ onMounted(async () => {
               readonly
               class="field-path flex-1 min-w-0"
               :value="draftSettings?.[field.key] ?? ''"
+              :title="draftSettings?.[field.key] ?? ''"
             >
             <button
               type="button"

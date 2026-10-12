@@ -38,7 +38,7 @@ npm run tauri build    # release binary: src-tauri/target/release/mihon-manager.
 ## Tests
 
 ```bash
-npm test               # vitest: ComicInfo format, tag filter, E-Hentai and niyaniya parsing, helpers
+npm test               # vitest: parsers and helpers, the composables and the two screens
 npm run build          # vue-tsc (type check) + vite (production bundle)
 
 cd src-tauri
@@ -225,6 +225,10 @@ uses the fit-width behaviour the width cap is tuned for.
   measurements.
 - `legacy/Weight Reduction Multiprocessing.py` is the standalone Python script the
   optimizer replaced, kept for reference. Nothing in the app uses it.
+
+- The tests run with `npm test` (vitest): the parsers and helpers, the
+  composables and the two screens. `test-setup.ts` restores the jsdom
+  `localStorage`, which the Node 22+ global of the same name shadows.
 
 ## Trademarks
 

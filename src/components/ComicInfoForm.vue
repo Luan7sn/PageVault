@@ -365,7 +365,7 @@ onMounted(() => {
 </script>
 
 <template>
-  <section class="panel">
+  <section class="panel fade-in">
     <form
       class="flex flex-col gap-2.5"
       autocomplete="off"

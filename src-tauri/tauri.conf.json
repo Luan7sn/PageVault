@@ -14,7 +14,10 @@
       {
         "title": "Mihon Manager",
         "width": 800,
+        "minWidth": 640,
         "height": 600,
+        "minHeight": 560,
+        "center": true,
         "resizable": true,
         "fullscreen": false
       }
