@@ -444,7 +444,7 @@ onMounted(async () => {
       <div v-if="runningOperation" class="panel-inset">
         <div class="flex justify-between text-sm mb-1">
           <span class="text-zinc-300">{{ progressMessage }}</span>
-          <span class="text-zinc-400" v-if="progressTotal > 0">{{ progressCurrent }}/{{ progressTotal }}</span>
+          <span class="font-mono text-zinc-400" v-if="progressTotal > 0">{{ progressCurrent }}/{{ progressTotal }}</span>
         </div>
         <div class="progress-track" v-if="progressTotal > 0">
           <div
@@ -467,9 +467,9 @@ onMounted(async () => {
       <!-- Doujinshi list -->
       <div v-else-if="rootPath" class="flex flex-col gap-2">
         <p class="text-sm text-zinc-400">
-          Directory: <span class="text-zinc-300">{{ rootPath }}</span>
+          Directory: <span class="font-mono break-all text-zinc-300">{{ rootPath }}</span>
         </p>
-        <div class="mb-2 flex items-center gap-2 text-sm text-zinc-400">
+        <div class="mb-2 flex items-center gap-2 font-mono text-sm text-zinc-400">
           <span>{{ doujinshiList.length }} doujinshi found</span>
           <span class="text-zinc-700">|</span>
           <span>
@@ -485,7 +485,7 @@ onMounted(async () => {
         >
           <div class="flex flex-col gap-1">
             <span class="font-semibold text-zinc-100">{{ doujinshi.name }}</span>
-            <div class="flex flex-wrap items-center gap-4 text-xs text-zinc-500">
+            <div class="flex flex-wrap items-center gap-4 font-mono text-xs text-zinc-500">
               <span>{{ doujinshi.chapters.length }} chapter(s)</span>
               <span>{{ doujinshi.totalPages }} page(s)</span>
               <span v-if="doujinshi.hasExistingXml" class="badge badge-ok">✓ XML</span>
