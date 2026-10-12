@@ -1,29 +1,28 @@
 <script setup lang="ts">
 /**
- * One labelled row of the metadata form: label on the left, control on the
- * right and, when the row has one, an action button after the control.
+ * One field of the metadata form: the label sits on top of the control and both
+ * take the row full width, so the eye never has to jump sideways to find the
+ * input. An optional `action` slot renders a secondary button under the control.
  * Keeping it here means the form itself only lists its fields.
  */
 defineProps<{
   label: string
   forId?: string
-  /** Narrows the control (page count, status). */
-  compact?: boolean
 }>()
 </script>
 
 <template>
-  <div class="gap-4 sm:flex">
-    <div class="mt-2 mb-1 shrink-0 sm:mb-0 sm:w-32 sm:text-right">
-      <label :for="forId" class="font-semibold text-zinc-300">{{ label }}</label>
-    </div>
+  <div class="flex flex-col gap-1.5">
+    <label :for="forId" class="text-sm font-medium text-zinc-300">{{ label }}</label>
 
-    <div :class="compact ? 'flex-1 sm:max-w-[12rem]' : 'min-w-0 flex-1'">
-      <slot />
-    </div>
+    <slot />
 
-    <div v-if="$slots.action" class="flex items-center">
+    <div v-if="$slots.action" class="flex flex-wrap items-center gap-2">
       <slot name="action" />
     </div>
+
+    <p v-if="$slots.hint" class="field-hint">
+      <slot name="hint" />
+    </p>
   </div>
 </template>

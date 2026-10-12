@@ -80,11 +80,31 @@
   }
 
   .section-title {
-    @apply text-xl font-bold tracking-tight text-zinc-100;
+    @apply text-xl font-bold tracking-tight text-purple-400;
   }
 
   .field-hint {
     @apply text-xs text-zinc-500;
+  }
+
+  /* ----------------------------------------------------------------------- *
+   *  Form sections
+   *
+   *  A panel form is split in titled blocks (Metadata, Gallery links, Tags,
+   *  Publication); each block is separated from the one above by a hairline,
+   *  which is what gives the form its hierarchy.
+   * ----------------------------------------------------------------------- */
+
+  .form-section {
+    @apply flex flex-col gap-3;
+  }
+
+  .form-section + .form-section {
+    @apply border-t border-zinc-800/60 pt-5;
+  }
+
+  .form-section-title {
+    @apply text-xs font-semibold tracking-wider text-zinc-500 uppercase;
   }
 
   /* ----------------------------------------------------------------------- *
@@ -96,7 +116,7 @@
    * ----------------------------------------------------------------------- */
 
   .btn {
-    @apply inline-flex items-center gap-2 rounded-control border border-zinc-800 bg-zinc-900/70 px-4 py-2
+    @apply inline-flex items-center gap-2 rounded-control border border-zinc-800 bg-zinc-900/70 px-4 py-2 cursor-pointer
       text-sm font-medium text-zinc-300 shadow-sm transition-colors select-none
       focus:outline-hidden disabled:cursor-not-allowed disabled:opacity-50;
 
@@ -141,6 +161,21 @@
 
   .btn-ghost.btn-ghost:not(:disabled):hover {
     @apply border-transparent bg-zinc-800/40 text-zinc-200;
+  }
+
+  /* Secondary actions (Extract Data, Merge Tags, Filter Tags): the purple
+     accent as an outline over the panel's own dark fill, so the filled accent
+     is left to the one primary action (Generate). */
+  .btn-secondary.btn-secondary {
+    @apply border-accent/40 bg-zinc-900/70 text-accent-soft;
+
+    & svg {
+      @apply text-accent-soft;
+    }
+  }
+
+  .btn-secondary.btn-secondary:not(:disabled):hover {
+    @apply border-accent/60 bg-accent/10 text-accent-soft;
   }
 
   /* Organizer: the sky tint of the organize action. */
@@ -218,13 +253,23 @@
       @apply border-accent/50 ring-2 ring-accent/20;
     }
 
-    &:read-only {
-      @apply border-zinc-800/60 text-zinc-500;
-    }
-
     &:disabled {
       @apply cursor-not-allowed opacity-50;
     }
+  }
+
+  /*
+   * A read-only text field. This cannot be written as `:read-only`: a <select>
+   * matches that pseudo-class too (the attribute does not apply to it, yet the
+   * browser still treats it as non-editable), so the rule used to grey out the
+   * Status dropdown as well. `[readonly]` only matches the controls the
+   * attribute is actually set on.
+   */
+  input[type='text'][readonly],
+  input[type='search'][readonly],
+  input[type='number'][readonly],
+  textarea[readonly] {
+    @apply cursor-default border-zinc-800/60 text-zinc-500;
   }
 
   input[type='checkbox'] {
@@ -234,6 +279,14 @@
   /* Folder settings hold technical paths. */
   .field-path {
     @apply truncate font-mono text-xs;
+  }
+
+  .custom-option {
+    @apply text-zinc-200 bg-zinc-800;
+  }
+
+  .custom-text-area {
+    @apply h-[115px];
   }
 
   /* ----------------------------------------------------------------------- *

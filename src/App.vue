@@ -36,8 +36,14 @@ async function handleSaved() {
 </script>
 
 <template>
-  <div class="mx-auto max-w-3xl bg-zinc-950 pt-14 pb-10">
-    <div class="px-4">
+  <!-- `items-start` keeps the scanner glued to the top; the editor's box carries
+       `my-auto`, so it centres itself whenever the window is tall enough and
+       falls back to the top (scrollable) when the content does not fit. -->
+  <div class="flex min-h-screen items-start justify-center bg-zinc-950">
+    <div
+      class="w-full px-4"
+      :class="currentScreen === 'editor' ? 'my-auto max-w-5xl py-3' : 'max-w-3xl pt-14 pb-10'"
+    >
       <LibraryScanner
         v-if="currentScreen === 'scanner'"
         @select="handleSelectDoujinshi"

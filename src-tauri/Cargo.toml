@@ -5,8 +5,8 @@ description = "Prepares a doujinshi library for the Mihon/Aniyomi local source: 
 authors = ["Luan Nascimento"]
 license = "MIT"
 edition = "2021"
-# `fast_image_resize` 6 requires rustc 1.87.
-rust-version = "1.87.0"
+# `tauri` 2.12 and `fast_image_resize` 6 raise the floor: rustc 1.95.
+rust-version = "1.95.0"
 
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
 
@@ -21,17 +21,17 @@ tauri-build = { version = "2.6.2", features = [] }
 serde_json = "1.0"
 serde = { version = "1.0", features = ["derive"] }
 log = "0.4"
-tauri = { version = "2.11.2", features = [] }
-tauri-plugin-log = "2"
-tauri-plugin-dialog = "2"
-tauri-plugin-fs = "2"
+tauri = { version = "2.12", features = [] }
+tauri-plugin-log = "2.10"
+tauri-plugin-dialog = "2.8"
+tauri-plugin-fs = "2.7"
 # `unsafe-headers` is required for the niyaniya.moe lookup: its API answers 400
 # unless the request carries `Origin: https://niyaniya.moe`, and without the
 # feature the plugin drops the headers the fetch spec calls forbidden (`Origin`
 # among them) before building the request. The hosts the app may reach are still
 # pinned in `capabilities/default.json`, and the E-Hentai request is unaffected
 # (it only sends `Content-Type`, which is not in that list).
-tauri-plugin-http = { version = "2.6", features = ["unsafe-headers"] }
+tauri-plugin-http = { version = "2.8", features = ["unsafe-headers"] }
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp", "bmp", "gif", "tiff"] }
 webp = "0.3"
 rayon = "1.10"

@@ -494,13 +494,6 @@ onMounted(async () => {
               <span v-else class="badge badge-warn">✗ No Cover</span>
             </div>
           </div>
-          <button
-            type="button"
-            class="btn btn-sm btn-primary"
-            @click.stop="handleSelectDoujinshi(doujinshi)"
-          >
-            Edit
-          </button>
         </div>
       </div>
 

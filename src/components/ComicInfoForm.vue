@@ -365,125 +365,146 @@ onMounted(() => {
 </script>
 
 <template>
-  <section class="panel fade-in">
+  <section class="panel p-4 fade-in">
     <form
-      class="flex flex-col gap-2.5"
+      class="grid grid-cols-1 gap-3 md:grid-cols-2"
       autocomplete="off"
       @submit.prevent="handleSubmit"
     >
-      <!-- Back to the list, with the entry being edited -->
-      <div v-if="doujinshi" class="mb-3 flex flex-col gap-4 sm:flex-row sm:items-center">
+      <!-- Back to the list, with the centred title of the entry being edited -->
+      <div v-if="doujinshi" class="flex items-center gap-3 md:col-span-2 pb-4">
         <button type="button" class="btn btn-ghost btn-sm shrink-0" @click="emit('back')">
           <span aria-hidden="true">&larr;</span>
           <span>Back to list</span>
         </button>
-        <div class="flex w-full justify-center text-center">
-          <span class="text-base font-semibold break-words text-accent-soft sm:text-lg">{{ doujinshiName }}</span>
+
+        <h2 class="section-title min-w-0 flex-1 truncate text-center">{{ doujinshiName }}</h2>
+
+        <!-- An invisible twin of the back button: it holds the mirror space that
+             keeps the title centred under the whole header. -->
+        <span class="btn btn-ghost btn-sm invisible shrink-0" aria-hidden="true">
+          <span aria-hidden="true">&larr;</span>
+          <span>Back to list</span>
+        </span>
+      </div>
+
+      <!-- Left column: what the entry is about, then how it was published -->
+      <div class="flex flex-col gap-6">
+        <div class="form-section">
+
+          <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <FormRow
+              v-for="field in leadingFields"
+              :key="field.id"
+              :label="field.label"
+              :for-id="field.id"
+              :class="'sm:col-span-2'"
+            >
+              <input :id="field.id" type="text" v-bind="bindText(field.key, field.trim === true)" />
+            </FormRow>
+          </div>
+        </div>
+
+        <!-- Publication data: the short fields share one row -->
+        <div class="form-section">
+
+          <div class="grid grid-cols-2 gap-3 sm:grid-cols-3">
+            <FormRow
+              v-for="field in trailingFields"
+              :key="field.id"
+              :label="field.label"
+              :for-id="field.id"
+            >
+              <input :id="field.id" type="text" v-bind="bindText(field.key, false)" />
+            </FormRow>
+
+            <!-- Page count comes from the scan, so it is read only inside an entry -->
+            <FormRow label="Pages" for-id="pages-input">
+              <input id="pages-input" type="text" v-model="entry.pages" :readonly="doujinshi !== null" />
+            </FormRow>
+
+            <FormRow label="Status" for-id="status">
+              <select id="status" v-model="entry.status">
+                <option v-for="option in statusOptions" :key="option" :value="option" class="custom-option">{{ option }}</option>
+              </select>
+            </FormRow>
+          </div>
         </div>
       </div>
 
-      <!-- What the entry is about -->
-      <FormRow
-        v-for="field in leadingFields"
-        :key="field.id"
-        :label="field.label"
-        :for-id="field.id"
-      >
-        <input :id="field.id" type="text" v-bind="bindText(field.key, field.trim === true)" />
-      </FormRow>
+      <!-- Right column: the links, then the tags they feed -->
+      <div class="flex flex-col gap-6">
+        <div class="form-section">
 
-      <!-- Gallery link -->
-      <FormRow label="URL" for-id="url-input">
-        <input id="url-input" type="text" v-model="entry.url" />
+          <FormRow label="URL" for-id="url-input">
+            <div class="flex">
+              <input
+                id="url-input"
+                type="text"
+                v-model="entry.url"
+                class="min-w-0 flex-1 rounded-r-none"
+              />
+              <button
+                type="button"
+                class="btn btn-sm btn-secondary shrink-0 rounded-l-none border-l-0"
+                @click="handleLink"
+              >
+                Extract Data
+              </button>
+            </div>
+          </FormRow>
 
-        <template #action>
-          <button
-            type="button"
-            class="btn btn-primary btn-sm min-w-[130px] justify-center whitespace-nowrap"
-            @click="handleLink"
-          >
-            Extract Data
-          </button>
-        </template>
-      </FormRow>
+          <!-- Extra galleries whose tags are merged into the Tags field -->
+          <FormRow label="Secondary Links" for-id="secondary-links">
+            <textarea
+              id="secondary-links"
+              v-model="secondaryLinks"
+              class="resize-y custom-text-area"
+              placeholder="Paste one link per line to merge tags..."
+            ></textarea>
 
-      <!-- Extra galleries whose tags are merged into the Tags field -->
-      <FormRow label="Secondary Links" for-id="secondary-links">
-        <textarea
-          id="secondary-links"
-          v-model="secondaryLinks"
-          rows="3"
-          placeholder="Paste one link per line to merge tags..."
-        ></textarea>
+            <template #action>
+              <button type="button" class="btn btn-sm btn-secondary" @click="handleSecondaryLinks">
+                Merge Tags
+              </button>
+            </template>
+          </FormRow>
+        </div>
 
-        <template #action>
-          <button
-            type="button"
-            class="btn btn-primary btn-sm min-w-[130px] justify-center whitespace-nowrap"
-            @click="handleSecondaryLinks"
-          >
-            Merge Tags
-          </button>
-        </template>
-      </FormRow>
+        <!-- Tags -->
+        <div class="form-section">
 
-      <!-- Tags -->
-      <FormRow label="Tags" for-id="tags-input">
-        <textarea
-          id="tags-input"
-          v-model="entry.tags"
-          rows="4"
-          class="resize-y"
-          placeholder="Type tags separated by commas..."
-        ></textarea>
+          <FormRow label="Tags" for-id="tags-input">
+            <textarea
+              id="tags-input"
+              v-model="entry.tags"
+              class="resize-y custom-text-area"
+              placeholder="Type tags separated by commas..."
+            ></textarea>
 
-        <template #action>
-          <button
-            type="button"
-            class="btn btn-primary btn-sm min-w-[130px] justify-center whitespace-nowrap"
-            @click="handleFilter"
-          >
-            Filter Tags
-          </button>
-        </template>
-      </FormRow>
+            <template #action>
+              <button type="button" class="btn btn-sm btn-secondary" @click="handleFilter">
+                Filter Tags
+              </button>
+            </template>
+          </FormRow>
 
-      <!-- Tags the filter did not recognize -->
-      <div v-if="unknownTags.length > 0" class="gap-4 sm:flex">
-        <div class="shrink-0 sm:w-32"></div>
-        <p class="min-w-0 flex-1 text-sm break-words text-amber-300">
-          Not recognized (removed): {{ unknownTags.join(', ') }}
+          <!-- Tags the filter did not recognize -->
+          <p v-if="unknownTags.length > 0" class="break-words text-sm text-amber-300">
+            Not recognized (removed): {{ unknownTags.join(', ') }}
+          </p>
+        </div>
+      </div>
+
+      <div class="flex items-center justify-between gap-4 border-t border-zinc-800/60 pt-6 md:col-span-2">
+        <p class="truncate text-sm text-zinc-500">
+          Last file saved: <span class="font-mono text-zinc-400">{{ lastFile }}</span>
         </p>
+        <div class="flex shrink-0 items-center gap-2">
+          <button type="button" class="btn" @click="handleClean">Clear</button>
+          <button type="submit" class="btn btn-primary">Generate</button>
+        </div>
       </div>
-
-      <FormRow
-        v-for="field in trailingFields"
-        :key="field.id"
-        :label="field.label"
-        :for-id="field.id"
-      >
-        <input :id="field.id" type="text" v-bind="bindText(field.key, false)" />
-      </FormRow>
-
-      <!-- Page count comes from the scan, so it is read only inside an entry -->
-      <FormRow label="Pages" for-id="pages-input" compact>
-        <input id="pages-input" type="text" v-model="entry.pages" :readonly="doujinshi !== null" />
-      </FormRow>
-
-      <FormRow label="Status" for-id="status" compact>
-        <select id="status" v-model="entry.status">
-          <option v-for="option in statusOptions" :key="option" :value="option">{{ option }}</option>
-        </select>
-      </FormRow>
-
-      <div class="flex items-center justify-end gap-2 pt-5 sm:pl-36">
-        <button type="button" class="btn" @click="handleClean">Clear</button>
-        <button type="submit" class="btn btn-primary">Generate</button>
-      </div>
-
-      <p class="text-sm text-zinc-500 sm:text-base">
-        Last file saved: <span class="font-mono text-zinc-400">{{ lastFile }}</span>
-      </p>
     </form>
   </section>
 
