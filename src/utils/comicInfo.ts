@@ -74,6 +74,22 @@ export function splitList(value: string): string[] {
 }
 
 /**
+ * Appends the values of `incoming` to a comma separated field, skipping the ones
+ * it already carries. The result is sorted and unique, like `splitList`, so the
+ * form shows exactly what `buildComicInfoXml` writes.
+ */
+export function mergeList(current: string, incoming: readonly string[]): string {
+  const merged = splitList(current)
+
+  for (const raw of incoming) {
+    const value = raw.trim()
+    if (value && !merged.includes(value)) merged.push(value)
+  }
+
+  return merged.sort().join(GENRE_SEPARATOR)
+}
+
+/**
  * Builds the list of entries written inside the `<Genre>` element.
  * The order is part of the format expected by the Mihon local source.
  */

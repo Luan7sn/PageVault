@@ -81,7 +81,9 @@ characters, tags, languages, pages (read only, taken from the scan) and status.
   gallery. One request per click, no retries, and the page count keeps coming from
   the scan.
 - **Secondary links**: extra gallery URLs of either source, one per line, merge
-  their tags into the Tags field; the result is filtered.
+  their tags, artists, groups, parodies and characters into the matching fields;
+  the tags are filtered. The default `original` of Parodies is dropped when a
+  link brings an actual parody.
 - **Tag filter**: `Filter Tags` keeps only what the reader can display. Tags in
   `src/assets/valid_tags.txt` are kept, tags in
   `src/assets/tag_substitutions.json` are replaced by their equivalent, tags in

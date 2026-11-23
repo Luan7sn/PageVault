@@ -28,3 +28,4 @@ shortstack
 outdoor
 sci-fi
 isekai
+idol

@@ -13,6 +13,7 @@ import {
   DEFAULT_STATUS,
   TACHIYOMI_STATUSES,
   buildComicInfoXml,
+  mergeList,
   parseComicInfoXml,
   splitList,
   validateComicInfoEntry
@@ -246,26 +247,48 @@ async function handleNiyaniyaLink(url: string) {
   }
 }
 
-/** Tags of a gallery link, whichever of the two sources it belongs to. */
-async function fetchLinkTags(link: string): Promise<string[] | null> {
+/** Fields of `TachiyomiEntry` a secondary link contributes to. */
+type MergeKey = 'artists' | 'groups' | 'parodies' | 'characters' | 'tags'
+
+type LinkMetadata = Record<MergeKey, string[]>
+
+const MERGE_KEYS: readonly MergeKey[] = ['artists', 'groups', 'parodies', 'characters', 'tags']
+
+/** Metadata of a gallery link, whichever of the two sources it belongs to. */
+async function fetchLinkMetadata(link: string): Promise<LinkMetadata | null> {
   if (isNiyaniyaUrl(link)) {
     const target = parseNiyaniyaUrl(link)
     if (!target) return null
 
     const data = await requestNiyaniyaMetadata(target.id, target.key)
-    return groupNiyaniyaTags(data.tags ?? []).tags
+    return groupNiyaniyaTags(data.tags ?? [])
   }
 
   const target = parseEhentaiUrl(link)
   if (!target) return null
 
   const data = await requestMetadata(target.gid, target.token)
-  return groupTagsByKind(data.tags ?? []).tags
+  return groupTagsByKind(data.tags ?? [])
 }
 
 /**
- * Merges the tags of the secondary links into the Tags field, keeping the ones
- * already there. A link that cannot be read is skipped and counted out.
+ * `original` is the field default, not a parody of a work: as soon as a secondary
+ * link names an actual parody, keeping the default would be wrong. A link that
+ * only contributes tags leaves the field untouched.
+ */
+function stripDefaultParody(parodies: string, incoming: readonly string[]): string {
+  const hasNamedParody = incoming.some(value => value.trim().toLowerCase() !== 'original')
+  if (!hasNamedParody) return parodies
+
+  return splitList(parodies)
+    .filter(value => value.toLowerCase() !== 'original')
+    .join(', ')
+}
+
+/**
+ * Merges the tags, artists, groups, parodies and characters of the secondary
+ * links into the matching fields, keeping the values already there. A link that
+ * cannot be read is skipped and counted out.
  */
 async function handleSecondaryLinks() {
   if (!secondaryLinks.value.trim()) {
@@ -280,27 +303,28 @@ async function handleSecondaryLinks() {
 
   if (links.length === 0) return
 
-  const allTags = currentTags()
   let mergedLinks = 0
 
   for (const link of links) {
     try {
-      const tags = await fetchLinkTags(link)
-      if (!tags) {
+      const metadata = await fetchLinkMetadata(link)
+      if (!metadata) {
         console.warn(`Invalid link skipped: ${link}`)
         continue
       }
 
-      for (const tag of tags) {
-        if (!allTags.includes(tag)) allTags.push(tag)
+      for (const key of MERGE_KEYS) {
+        const current = key === 'parodies'
+          ? stripDefaultParody(entry.parodies, metadata.parodies)
+          : entry[key]
+
+        entry[key] = mergeList(current, metadata[key])
       }
       mergedLinks += 1
     } catch (err) {
       console.error(`Error processing secondary link: ${link}`, err)
     }
   }
-
-  entry.tags = allTags.join(', ')
 
   if (mergedLinks === 0) {
     await showModal({ title: 'Error', message: 'No link could be read. Check the URLs and your connection.' })
@@ -311,7 +335,7 @@ async function handleSecondaryLinks() {
 
   await showModal({
     title: 'Success',
-    message: `Tags merged from ${mergedLinks} link(s).`
+    message: `Metadata merged from ${mergedLinks} link(s).`
   })
 }
 
@@ -454,18 +478,18 @@ onMounted(() => {
             </div>
           </FormRow>
 
-          <!-- Extra galleries whose tags are merged into the Tags field -->
+          <!-- Extra galleries whose metadata is merged into the matching fields -->
           <FormRow label="Secondary Links" for-id="secondary-links">
             <textarea
               id="secondary-links"
               v-model="secondaryLinks"
               class="resize-y custom-text-area"
-              placeholder="Paste one link per line to merge tags..."
+              placeholder="Paste one link per line to merge tags, artists, groups, parodies and characters..."
             ></textarea>
 
             <template #action>
               <button type="button" class="btn btn-sm btn-secondary" @click="handleSecondaryLinks">
-                Merge Tags
+                Merge Data
               </button>
             </template>
           </FormRow>

@@ -6,10 +6,17 @@ import fixtureXml from '../utils/__fixtures__/ComicInfo.xml?raw'
 
 const readTextFile = vi.fn()
 const writeTextFile = vi.fn()
+const requestMetadata = vi.fn()
+const requestNiyaniyaMetadata = vi.fn()
 
 vi.mock('@tauri-apps/plugin-fs', () => ({
   readTextFile: (...args: unknown[]) => readTextFile(...args),
   writeTextFile: (...args: unknown[]) => writeTextFile(...args)
+}))
+
+vi.mock('../services/api', () => ({
+  requestMetadata: (...args: unknown[]) => requestMetadata(...args),
+  requestNiyaniyaMetadata: (...args: unknown[]) => requestNiyaniyaMetadata(...args)
 }))
 
 vi.mock('@tauri-apps/plugin-http', () => ({ fetch: vi.fn() }))
@@ -39,6 +46,8 @@ describe('ComicInfoForm', () => {
   beforeEach(() => {
     readTextFile.mockReset().mockResolvedValue(fixtureXml)
     writeTextFile.mockReset()
+    requestMetadata.mockReset()
+    requestNiyaniyaMetadata.mockReset()
   })
 
   it('fills the fields from the ComicInfo.xml of the entry being edited', async () => {
@@ -91,6 +100,60 @@ describe('ComicInfoForm', () => {
 
     expect(wrapper.get<HTMLTextAreaElement>('#tags-input').element.value).toBe('ahegao')
     expect(wrapper.text()).toContain('totally made up')
+  })
+
+  it('merges tags, artists, groups, parodies and characters from the secondary links', async () => {
+    requestMetadata.mockResolvedValue({
+      tags: [
+        'artist:new artist',
+        'artist:hayashi',
+        'group:new group',
+        'parody:touhou',
+        'character:reimu',
+        'female:sole female'
+      ]
+    })
+
+    const wrapper = mount(ComicInfoForm, { props: { doujinshi: null } })
+
+    await wrapper.get<HTMLInputElement>('#artists').setValue('hayashi')
+    await wrapper.get<HTMLInputElement>('#groups').setValue('service heaven')
+    await wrapper.get<HTMLInputElement>('#parodies').setValue('pokemon, original')
+    await wrapper.get<HTMLInputElement>('#characters').setValue('lana')
+    await wrapper.get<HTMLTextAreaElement>('#tags-input').setValue('ahegao')
+    await wrapper
+      .get<HTMLTextAreaElement>('#secondary-links')
+      .setValue('https://e-hentai.org/g/1051570/958ac96a85/')
+
+    const merge = wrapper.findAll('button').find(button => button.text() === 'Merge Data')
+    await merge?.trigger('click')
+    await flushPromises()
+
+    expect(requestMetadata).toHaveBeenCalledWith(1051570, '958ac96a85')
+    expect(wrapper.get<HTMLInputElement>('#artists').element.value).toBe('hayashi, new artist')
+    expect(wrapper.get<HTMLInputElement>('#groups').element.value).toBe('new group, service heaven')
+    // The default `original` is dropped as soon as a link names a real parody.
+    expect(wrapper.get<HTMLInputElement>('#parodies').element.value).toBe('pokemon, touhou')
+    expect(wrapper.get<HTMLInputElement>('#characters').element.value).toBe('lana, reimu')
+    expect(wrapper.get<HTMLTextAreaElement>('#tags-input').element.value).toBe('ahegao, sole female')
+    expect(document.body.textContent).toContain('Metadata merged from 1 link(s).')
+  })
+
+  it('keeps the default original when a secondary link brings no parody', async () => {
+    requestMetadata.mockResolvedValue({ tags: ['female:sole female'] })
+
+    const wrapper = mount(ComicInfoForm, { props: { doujinshi: null } })
+
+    await wrapper
+      .get<HTMLTextAreaElement>('#secondary-links')
+      .setValue('https://e-hentai.org/g/1051570/958ac96a85/')
+
+    const merge = wrapper.findAll('button').find(button => button.text() === 'Merge Data')
+    await merge?.trigger('click')
+    await flushPromises()
+
+    expect(wrapper.get<HTMLInputElement>('#parodies').element.value).toBe('original')
+    expect(wrapper.get<HTMLTextAreaElement>('#tags-input').element.value).toBe('sole female')
   })
 
   it('writes the ComicInfo.xml of the entry when the form is submitted', async () => {

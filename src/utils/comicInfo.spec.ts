@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest'
 import {
   buildComicInfoXml,
   escapeXml,
+  mergeList,
   parseComicInfoXml,
   parseGenre,
   splitList,
@@ -89,6 +90,22 @@ describe('splitList', () => {
 
   it('returns an empty array for an empty input', () => {
     expect(splitList('')).toEqual([])
+  })
+})
+
+describe('mergeList', () => {
+  it('appends the new values, keeping the field sorted and unique', () => {
+    expect(mergeList('hayashi, service heaven', ['new artist', 'hayashi'])).toBe(
+      'hayashi, new artist, service heaven'
+    )
+  })
+
+  it('ignores blank values', () => {
+    expect(mergeList('', [' ', 'a', ' a '])).toBe('a')
+  })
+
+  it('returns the current value when there is nothing to add', () => {
+    expect(mergeList('b, a', [])).toBe('a, b')
   })
 })
 
