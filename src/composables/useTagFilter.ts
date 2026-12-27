@@ -1,35 +1,5 @@
 import { ref } from 'vue'
-import validTagsRaw from '../assets/valid_tags.txt?raw'
-import tagSubstitutionsRaw from '../assets/tag_substitutions.json'
-import invalidTagsRaw from '../assets/invalid_tags.txt?raw'
-
-interface SubstitutionFile {
-  substitutions: [string, string][]
-}
-
-function sanitizeLine(line: string): string {
-  return line.trim().toLowerCase()
-}
-
-// Static parsing of the data bundled with the app.
-const validTags = (() => {
-  const lines = validTagsRaw.split('\n').map(sanitizeLine)
-  return new Set(lines.filter(line => line.length > 0))
-})()
-
-const substitutionMap = (() => {
-  const raw = tagSubstitutionsRaw as SubstitutionFile
-  const map = new Map<string, string>()
-  for (const [original, replacement] of raw.substitutions) {
-    map.set(original.toLowerCase(), replacement)
-  }
-  return map
-})()
-
-const invalidTags = (() => {
-  const lines = invalidTagsRaw.split('\n').map(sanitizeLine)
-  return new Set(lines.filter(line => line.length > 0))
-})()
+import type { LoadedTagRules } from '../utils/pluginMetadata'
 
 export interface TagFilterResult {
   kept: string[]
@@ -37,13 +7,46 @@ export interface TagFilterResult {
 }
 
 /**
- * Keeps only the tags Mihon is able to display:
- * 1. tags present in `valid_tags.txt` are kept as they are;
- * 2. tags present in `tag_substitutions.json` are replaced by their equivalent;
- * 3. tags listed in `invalid_tags.txt` are dropped silently;
- * 4. anything else is reported back as unknown.
+ * Normalizes tags and optionally applies external plugin `tagRules`:
+ * - When `rules` is null/empty (core neutral mode), keeps all non-empty tags
+ *   deduplicated and sorted alphabetically without dropping anything.
+ * - When `rules` is provided by an enabled module, applies its valid/substitution/
+ *   invalid lists and reports unrecognized tags.
  */
-export function filterTags(tagsInput: string[]): TagFilterResult {
+export function filterTags(
+  tagsInput: string[],
+  rules?: LoadedTagRules | null
+): TagFilterResult {
+  if (
+    !rules ||
+    (rules.validTags.length === 0 &&
+      rules.invalidTags.length === 0 &&
+      rules.substitutions.length === 0)
+  ) {
+    const seen = new Set<string>()
+    const kept: string[] = []
+    for (const rawTag of tagsInput) {
+      const trimmed = rawTag.trim()
+      if (!trimmed) continue
+      const key = trimmed.toLowerCase()
+      if (!seen.has(key)) {
+        seen.add(key)
+        kept.push(trimmed)
+      }
+    }
+    return {
+      kept: kept.sort((a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' })),
+      unknown: []
+    }
+  }
+
+  const validSet = new Set(rules.validTags.map(t => t.trim().toLowerCase()).filter(Boolean))
+  const invalidSet = new Set(rules.invalidTags.map(t => t.trim().toLowerCase()).filter(Boolean))
+  const subMap = new Map<string, string>()
+  for (const [orig, repl] of rules.substitutions) {
+    subMap.set(orig.trim().toLowerCase(), repl.trim())
+  }
+
   const kept: string[] = []
   const unknown: string[] = []
 
@@ -53,18 +56,18 @@ export function filterTags(tagsInput: string[]): TagFilterResult {
 
     const tagLower = tag.toLowerCase()
 
-    if (validTags.has(tagLower)) {
+    if (validSet.has(tagLower)) {
       kept.push(tagLower)
       continue
     }
 
-    const substitution = substitutionMap.get(tagLower)
+    const substitution = subMap.get(tagLower)
     if (substitution) {
       kept.push(substitution)
       continue
     }
 
-    if (invalidTags.has(tagLower)) continue
+    if (invalidSet.has(tagLower)) continue
 
     unknown.push(tag)
   }
@@ -75,15 +78,11 @@ export function filterTags(tagsInput: string[]): TagFilterResult {
   }
 }
 
-/**
- * Exposes the tag filter to the components. The unknown tags are kept in a ref
- * so the editor can display them after a filter run.
- */
 export function useTagFilter() {
   const unknownTags = ref<string[]>([])
 
-  function run(tagsInput: string[]): TagFilterResult {
-    const result = filterTags(tagsInput)
+  function run(tagsInput: string[], rules?: LoadedTagRules | null): TagFilterResult {
+    const result = filterTags(tagsInput, rules)
     unknownTags.value = result.unknown
     return result
   }

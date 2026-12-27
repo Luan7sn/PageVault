@@ -1,9 +1,9 @@
 [package]
-name = "mihon-manager"
-version = "0.1.0"
-description = "Prepares a doujinshi library for the Mihon/Aniyomi local source: ComicInfo metadata, organization and WebP optimization."
+name = "pagevault"
+version = "1.0.0"
+description = "Local-first desktop suite to organize, edit ComicInfo metadata, and optimize manga & comic libraries into WebP/AVIF/JXL and .cbz archives."
 authors = ["Luan Nascimento"]
-license = "MIT"
+license = "GPL-3.0-only"
 edition = "2021"
 # `tauri` 2.12 and `fast_image_resize` 6 raise the floor: rustc 1.95.
 rust-version = "1.95.0"
@@ -11,7 +11,7 @@ rust-version = "1.95.0"
 # See more keys and their definitions at https://doc.rust-lang.org/cargo/reference/manifest.html
 
 [lib]
-name = "mihon_manager_lib"
+name = "pagevault_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]
@@ -24,27 +24,27 @@ log = "0.4"
 tauri = { version = "2.12", features = [] }
 tauri-plugin-log = "2.10"
 tauri-plugin-dialog = "2.8"
-tauri-plugin-fs = "2.7"
-# `unsafe-headers` is required for the niyaniya.moe lookup: its API answers 400
-# unless the request carries `Origin: https://niyaniya.moe`, and without the
-# feature the plugin drops the headers the fetch spec calls forbidden (`Origin`
-# among them) before building the request. The hosts the app may reach are still
-# pinned in `capabilities/default.json`, and the E-Hentai request is unaffected
-# (it only sends `Content-Type`, which is not in that list).
-tauri-plugin-http = { version = "2.8", features = ["unsafe-headers"] }
+tauri-plugin-http = "2.8"
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp", "bmp", "gif", "tiff"] }
 webp = "0.3"
 rayon = "1.10"
-# Packs the chapter folders of the optimized library into `.cbz` archives, the
-# same ZIP container `shutil.make_archive` produced in the original script. No
-# compression feature is enabled on purpose: the pages are already compressed, so
-# the entries are stored as they are (see `write_archive`).
-zip = { version = "2", default-features = false }
+# Packs the chapter folders of the optimized library into `.cbz` archives
+# (stored, since pages are already compressed) and extracts `.zip`/`.cbz`
+# archives (requiring `deflate` for compressed entries).
+zip = { version = "2", default-features = false, features = ["deflate"] }
+trash = "5"
 # SIMD (SSE4.1/AVX2/Neon) 8-bit resizer. The `image` feature only adds the
 # `IntoImageView`/`IntoImageViewMut` impls for the `image` crate types; the
 # `rayon` feature is deliberately left off, because the parallelism is already
-# handled per file by rayon in `commands.rs`.
+# handled per file by rayon in `optimizer.rs`.
 fast_image_resize = { version = "6.1", features = ["image"] }
+rgb = "0.8"
+ravif = { version = "0.11", default-features = false }
+rav1e = { version = "0.7", default-features = false }
+avif-serialize = "0.8"
+zenavif = "0.1"
+zenpixels-convert = "0.2"
+jxl-oxide = { version = "0.12", features = ["image"] }
 
 [profile.dev]
 # Keep this crate fast to rebuild, but never run the heavy dependencies (libwebp

@@ -8,7 +8,7 @@ pub(crate) const PAGE_EXTENSIONS: [&str; 10] = [
     "jpg", "jpeg", "png", "bmp", "webp", "gif", "tif", "tiff", "avif", "jxl",
 ];
 
-/// Metadata file read and written for each doujinshi in the library.
+/// Metadata file read and written for each series in the library.
 pub(crate) const COMIC_INFO_FILE: &str = "ComicInfo.xml";
 
 /// Zero-allocation extension extraction for ASCII case-insensitive matching.
@@ -110,7 +110,7 @@ pub(crate) fn existing_folder_names(path: &Path) -> Result<HashSet<String>, Stri
         .collect())
 }
 
-/// Creates a folder only when it is missing: every file of a doujinshi shares the
+/// Creates a folder only when it is missing: every file of a series shares the
 /// same destination folder, so the recursive creation is needed once at most.
 pub(crate) fn create_folder(folder: &Path) -> Result<(), String> {
     if folder.exists() {
@@ -139,10 +139,158 @@ pub(crate) fn format_duration(elapsed: std::time::Duration) -> String {
 /// Creates an empty source folder inside the temporary directory for tests.
 #[cfg(test)]
 pub(crate) fn fixture(name: &str) -> PathBuf {
-    let root = std::env::temp_dir().join("mihon-manager-optimize").join(name);
+    let root = std::env::temp_dir().join("pagevault-optimize").join(name);
 
     let _ = fs::remove_dir_all(&root);
     fs::create_dir_all(root.join("source")).unwrap();
 
     root.join("source")
+}
+
+/// Recursively sums the byte size of all regular files inside `path` without
+/// following symlinks. Returns `0` if `path` does not exist or cannot be read.
+pub(crate) fn recursive_dir_size(path: &Path) -> u64 {
+    let Ok(meta) = fs::symlink_metadata(path) else {
+        return 0;
+    };
+
+    if meta.file_type().is_symlink() {
+        return 0;
+    }
+
+    if meta.is_file() {
+        return meta.len();
+    }
+
+    if !meta.is_dir() {
+        return 0;
+    }
+
+    let Ok(entries) = fs::read_dir(path) else {
+        return 0;
+    };
+
+    let mut total = 0u64;
+    for entry in entries.filter_map(Result::ok) {
+        let Ok(file_type) = entry.file_type() else {
+            continue;
+        };
+        if file_type.is_symlink() {
+            continue;
+        }
+        if file_type.is_dir() {
+            total = total.saturating_add(recursive_dir_size(&entry.path()));
+        } else if file_type.is_file() {
+            total = total.saturating_add(entry.metadata().map(|m| m.len()).unwrap_or(0));
+        }
+    }
+
+    total
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DroppedPathInfo {
+    pub path: String,
+    pub target_dir: String,
+    pub is_dir: bool,
+    pub is_archive_file: bool,
+    pub archive_count: usize,
+    pub series_count: usize,
+}
+
+/// Inspects a folder or archive dropped onto the application window to route
+/// it to the right workflow (library scan, extractor, or audit target).
+pub(crate) fn inspect_dropped_path(path: &Path) -> Result<DroppedPathInfo, String> {
+    if !path.exists() {
+        return Err(format!("Dropped path does not exist: {}", path.display()));
+    }
+
+    if path.is_file() {
+        if has_any_extension(path, &["zip", "cbz"]) {
+            let target_dir = path
+                .parent()
+                .unwrap_or(path)
+                .to_string_lossy()
+                .to_string();
+            return Ok(DroppedPathInfo {
+                path: path.to_string_lossy().to_string(),
+                target_dir,
+                is_dir: false,
+                is_archive_file: true,
+                archive_count: 1,
+                series_count: 0,
+            });
+        }
+        return Err(
+            "Unsupported dropped file. Drop a folder or a .zip/.cbz archive.".to_string(),
+        );
+    }
+
+    if path.is_dir() {
+        let archive_count = crate::extractor::count_archives(path)
+            .map(|c| c.count)
+            .unwrap_or(0);
+        let series_count = crate::scanner::scan_library_dir(path)
+            .map(|v| v.len())
+            .unwrap_or(0);
+        let path_str = path.to_string_lossy().to_string();
+
+        return Ok(DroppedPathInfo {
+            path: path_str.clone(),
+            target_dir: path_str,
+            is_dir: true,
+            is_archive_file: false,
+            archive_count,
+            series_count,
+        });
+    }
+
+    Err("Unsupported dropped path.".to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn recursive_dir_size_sums_nested_files_and_handles_missing_paths() {
+        let root = fixture("fs-utils-dir-size");
+        assert_eq!(recursive_dir_size(&root.join("missing")), 0);
+
+        fs::create_dir_all(root.join("sub")).unwrap();
+        fs::write(root.join("a.bin"), vec![1u8; 100]).unwrap();
+        fs::write(root.join("sub").join("b.bin"), vec![2u8; 250]).unwrap();
+
+        assert_eq!(recursive_dir_size(&root), 350);
+        assert_eq!(recursive_dir_size(&root.join("a.bin")), 100);
+    }
+
+    #[test]
+    fn inspect_dropped_path_classifies_folders_archives_and_invalid_inputs() {
+        let root = fixture("fs-utils-drop");
+        assert!(inspect_dropped_path(&root.join("missing")).is_err());
+
+        let txt = root.join("notes.txt");
+        fs::write(&txt, b"hello").unwrap();
+        assert!(inspect_dropped_path(&txt).is_err());
+
+        let cbz = root.join("Chapter 1.cbz");
+        fs::write(&cbz, b"zip").unwrap();
+        let cbz_info = inspect_dropped_path(&cbz).unwrap();
+        assert!(!cbz_info.is_dir);
+        assert!(cbz_info.is_archive_file);
+        assert_eq!(cbz_info.archive_count, 1);
+        assert_eq!(cbz_info.target_dir, root.to_string_lossy());
+
+        let series = root.join("Series A");
+        fs::create_dir_all(series.join("Chapter 1")).unwrap();
+        fs::write(series.join("Chapter 1").join("01.jpg"), b"img").unwrap();
+
+        let dir_info = inspect_dropped_path(&root).unwrap();
+        assert!(dir_info.is_dir);
+        assert!(!dir_info.is_archive_file);
+        assert_eq!(dir_info.archive_count, 1);
+        assert_eq!(dir_info.series_count, 1);
+    }
 }

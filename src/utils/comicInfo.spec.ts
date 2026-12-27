@@ -1,4 +1,5 @@
 import { readFileSync, existsSync } from 'node:fs'
+import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import {
@@ -12,7 +13,11 @@ import {
 } from './comicInfo'
 import type { TachiyomiEntry } from '../types/tachiyomi'
 
-const REFERENCE_FILE = fileURLToPath(new URL('./__fixtures__/ComicInfo.xml', import.meta.url))
+const CURRENT_DIR =
+  typeof __dirname !== 'undefined'
+    ? __dirname
+    : dirname(fileURLToPath(import.meta.url))
+const REFERENCE_FILE = resolve(CURRENT_DIR, '__fixtures__/ComicInfo.xml')
 
 const referenceEntry: TachiyomiEntry = {
   title: 'Arora Girls Surprise',
@@ -138,6 +143,19 @@ describe('parseComicInfoXml', () => {
     expect(parsed?.languages).toBe('english')
     expect(parsed?.pages).toBe('23')
     expect(parsed?.tags).toContain('x-ray')
+  })
+
+  it('writes and parses Summary only when non-empty, preserving fixture identity when absent', () => {
+    const withSummary = buildComicInfoXml({
+      ...referenceEntry,
+      summary: 'Line 1 & <Line 2>'
+    })
+    expect(withSummary).toContain('  <Summary>Line 1 &amp; &lt;Line 2&gt;</Summary>')
+    expect(parseComicInfoXml(withSummary)?.summary).toBe('Line 1 & <Line 2>')
+
+    const blankSummary = buildComicInfoXml({ ...referenceEntry, summary: '   ' })
+    expect(blankSummary).toBe(expectedReferenceXml)
+    expect(blankSummary).not.toContain('<Summary>')
   })
 
   it('returns null for an invalid document', () => {

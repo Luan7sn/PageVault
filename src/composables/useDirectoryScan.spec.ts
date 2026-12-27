@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { DoujinshiInfo } from '../types/doujinshi'
+import type { SeriesInfo } from '../types/series'
 import { useDirectoryScan } from './useDirectoryScan'
+import { useI18n } from './useI18n'
 
 const invoke = vi.fn()
 
@@ -8,7 +9,7 @@ vi.mock('@tauri-apps/api/core', () => ({
   invoke: (...args: unknown[]) => invoke(...args)
 }))
 
-function sampleEntry(name: string, hasExistingXml = false): DoujinshiInfo {
+function sampleEntry(name: string, hasExistingXml = false): SeriesInfo {
   const path = `D:/Manga/${name}`
   return {
     name,
@@ -31,23 +32,24 @@ describe('useDirectoryScan', () => {
   beforeEach(() => {
     invoke.mockReset()
     localStorage.clear()
-    const { doujinshiList, rootPath, scanError, clearFilters } = useDirectoryScan()
-    doujinshiList.value = []
+    useI18n().setLocale('en')
+    const { seriesList, rootPath, scanError, clearFilters } = useDirectoryScan()
+    seriesList.value = []
     rootPath.value = ''
     scanError.value = null
     clearFilters()
   })
 
-  it('invokes scan_library and populates doujinshiList on scanDirectory', async () => {
+  it('invokes scan_library and populates seriesList on scanDirectory', async () => {
     const entries = [sampleEntry('Series A'), sampleEntry('Series B', true)]
     invoke.mockResolvedValue(entries)
 
-    const { rootPath, doujinshiList, scanError, isScanning, scanDirectory } = useDirectoryScan()
+    const { rootPath, seriesList, scanError, isScanning, scanDirectory } = useDirectoryScan()
     await scanDirectory('D:/Manga')
 
     expect(invoke).toHaveBeenCalledWith('scan_library', { path: 'D:/Manga' })
     expect(rootPath.value).toBe('D:/Manga')
-    expect(doujinshiList.value).toEqual(entries)
+    expect(seriesList.value).toEqual(entries)
     expect(scanError.value).toBeNull()
     expect(isScanning.value).toBe(false)
     expect(localStorage.getItem('lastScanDirectory')).toBe('D:/Manga')
@@ -56,11 +58,11 @@ describe('useDirectoryScan', () => {
   it('sets an empty-state message when scan_library returns no entries', async () => {
     invoke.mockResolvedValue([])
 
-    const { doujinshiList, scanError, scanDirectory } = useDirectoryScan()
+    const { seriesList, scanError, scanDirectory } = useDirectoryScan()
     await scanDirectory('D:/Empty')
 
-    expect(doujinshiList.value).toEqual([])
-    expect(scanError.value).toBe('No doujinshi found in the selected directory.')
+    expect(seriesList.value).toEqual([])
+    expect(scanError.value).toBe('No series found in the selected directory.')
   })
 
   it('sets an error message when scan_library rejects', async () => {
@@ -76,41 +78,41 @@ describe('useDirectoryScan', () => {
   it('keeps the previous list visible during refreshDirectory and updates it on completion', async () => {
     const initial = [sampleEntry('Series A')]
     const updated = [sampleEntry('Series A', true), sampleEntry('Series B')]
-    let resolveScan: (value: DoujinshiInfo[]) => void = () => {}
+    let resolveScan: (value: SeriesInfo[]) => void = () => {}
 
     invoke.mockImplementationOnce(() => Promise.resolve(initial))
-    const { doujinshiList, isRefreshing, scanDirectory, refreshDirectory } = useDirectoryScan()
+    const { seriesList, isRefreshing, scanDirectory, refreshDirectory } = useDirectoryScan()
     await scanDirectory('D:/Manga')
 
     invoke.mockImplementationOnce(
-      () => new Promise<DoujinshiInfo[]>(resolve => { resolveScan = resolve })
+      () => new Promise<SeriesInfo[]>(resolve => { resolveScan = resolve })
     )
 
     const refreshPromise = refreshDirectory('D:/Manga')
     expect(isRefreshing.value).toBe(true)
-    expect(doujinshiList.value).toEqual(initial)
+    expect(seriesList.value).toEqual(initial)
 
     resolveScan(updated)
     await refreshPromise
 
     expect(isRefreshing.value).toBe(false)
-    expect(doujinshiList.value).toEqual(updated)
+    expect(seriesList.value).toEqual(updated)
   })
 
-  it('invokes scan_doujinshi on refreshDoujinshi and updates only the matching entry', async () => {
+  it('invokes scan_series on refreshSeries and updates only the matching entry', async () => {
     const first = sampleEntry('Series A')
     const second = sampleEntry('Series B')
     const updatedFirst = sampleEntry('Series A', true)
 
     invoke.mockResolvedValueOnce([first, second])
-    const { doujinshiList, scanDirectory, refreshDoujinshi } = useDirectoryScan()
+    const { seriesList, scanDirectory, refreshSeries } = useDirectoryScan()
     await scanDirectory('D:/Manga')
 
     invoke.mockResolvedValueOnce(updatedFirst)
-    await refreshDoujinshi(first.path)
+    await refreshSeries(first.path)
 
-    expect(invoke).toHaveBeenLastCalledWith('scan_doujinshi', { path: first.path })
-    expect(doujinshiList.value).toEqual([updatedFirst, second])
+    expect(invoke).toHaveBeenLastCalledWith('scan_series', { path: first.path })
+    expect(seriesList.value).toEqual([updatedFirst, second])
   })
 
   it('preserves filters on refresh/rescan of the same directory and resets when switching directories', async () => {

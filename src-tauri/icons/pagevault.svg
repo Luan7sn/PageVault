@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#18181b" />
+      <stop offset="100%" stop-color="#09090b" />
+    </linearGradient>
+    <linearGradient id="accent" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#c084fc" />
+      <stop offset="55%" stop-color="#a855f7" />
+      <stop offset="100%" stop-color="#7e22ce" />
+    </linearGradient>
+    <linearGradient id="page" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#f5f3ff" />
+      <stop offset="100%" stop-color="#ddd6fe" />
+    </linearGradient>
+  </defs>
+
+  <!-- Rounded dark zinc vault frame -->
+  <rect x="32" y="32" width="960" height="960" rx="220" fill="url(#bg)" stroke="#27272a" stroke-width="24" />
+  <rect x="88" y="88" width="848" height="848" rx="176" fill="none" stroke="#a855f7" stroke-opacity="0.22" stroke-width="6" />
+
+  <!-- Vault outer shield / stacked pages -->
+  <rect x="232" y="216" width="560" height="592" rx="64" fill="#27272a" stroke="#3f3f46" stroke-width="10" />
+  <rect x="260" y="244" width="504" height="536" rx="46" fill="url(#accent)" />
+
+  <!-- Left & right open manga pages -->
+  <path d="M 304 316 C 304 298, 318 286, 336 286 L 494 286 L 494 696 L 336 696 C 318 696, 304 684, 304 666 Z" fill="url(#page)" />
+  <path d="M 530 286 L 688 286 C 706 286, 720 298, 720 316 L 720 666 C 720 684, 706 696, 688 696 L 530 696 Z" fill="url(#page)" />
+
+  <!-- Center spine -->
+  <rect x="494" y="286" width="36" height="410" fill="#7e22ce" />
+
+  <!-- Comic panel lines on pages -->
+  <rect x="336" y="330" width="126" height="120" rx="12" fill="#a855f7" fill-opacity="0.28" />
+  <rect x="336" y="472" width="126" height="72" rx="10" fill="#7e22ce" fill-opacity="0.22" />
+  <rect x="336" y="564" width="84" height="84" rx="10" fill="#a855f7" fill-opacity="0.35" />
+
+  <rect x="562" y="330" width="126" height="84" rx="12" fill="#a855f7" fill-opacity="0.35" />
+  <rect x="562" y="434" width="126" height="132" rx="12" fill="#7e22ce" fill-opacity="0.22" />
+  <rect x="562" y="586" width="126" height="62" rx="10" fill="#a855f7" fill-opacity="0.28" />
+
+  <!-- Vault lock emblem at bottom center -->
+  <circle cx="512" cy="744" r="54" fill="#18181b" stroke="#c084fc" stroke-width="10" />
+  <circle cx="512" cy="738" r="14" fill="#c084fc" />
+  <path d="M 505 744 L 519 744 L 523 770 L 501 770 Z" fill="#c084fc" />
+</svg>

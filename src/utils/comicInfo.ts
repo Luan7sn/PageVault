@@ -32,6 +32,7 @@ const LIST_SEPARATOR_PATTERN = /,\s*/
 
 export interface ParsedComicInfo {
   title: string
+  summary: string
   artists: string
   groups: string
   parodies: string
@@ -112,6 +113,8 @@ export function buildGenreItems(entry: TachiyomiEntry): string[] {
  */
 export function buildComicInfoXml(entry: TachiyomiEntry): string {
   const genre = buildGenreItems(entry).join(GENRE_SEPARATOR)
+  const summary = (entry.summary ?? '').trim()
+  const summaryElement = summary ? `  <Summary>${escapeXml(summary)}</Summary>${LINE_SEPARATOR}` : ''
   const url = entry.url.trim()
   const webElement = url ? `  <Web>${escapeXml(url)}</Web>${LINE_SEPARATOR}` : ''
 
@@ -119,7 +122,7 @@ export function buildComicInfoXml(entry: TachiyomiEntry): string {
     `<?xml version='1.0' encoding='UTF-8'?>`,
     `<ComicInfo xmlns:xs="http://www.w3.org/2001/XMLSchema">`,
     `  <Series>${escapeXml(entry.title.trim())}</Series>`,
-    `  <Writer>${escapeXml(splitList(entry.artists).join(GENRE_SEPARATOR))}</Writer>`,
+    `${summaryElement}  <Writer>${escapeXml(splitList(entry.artists).join(GENRE_SEPARATOR))}</Writer>`,
     `  <Penciller>${escapeXml(splitList(entry.groups).join(GENRE_SEPARATOR))}</Penciller>`,
     `  <Genre>${escapeXml(genre)}</Genre>`,
     `${webElement}  <xs:PublishingStatusTachiyomi>${escapeXml(entry.status)}</xs:PublishingStatusTachiyomi>`,
@@ -211,6 +214,7 @@ export function parseComicInfoXml(content: string): ParsedComicInfo | null {
 
   return {
     title: getTagText(document, 'Series'),
+    summary: getTagText(document, 'Summary'),
     artists: getTagText(document, 'Writer'),
     groups: getTagText(document, 'Penciller'),
     url: getTagText(document, 'Web'),

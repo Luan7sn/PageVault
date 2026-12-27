@@ -8,23 +8,12 @@
   "permissions": [
     "core:default",
     "dialog:default",
-    "fs:allow-read-text-file",
-    "fs:allow-write-text-file",
-    "fs:allow-read-dir",
-    "fs:allow-exists",
-    {
-      "identifier": "fs:scope",
-      "allow": [
-        { "path": "$DOCUMENT/**" },
-        { "path": "$DOWNLOAD/**" },
-        { "path": "$DESKTOP/**" }
-      ]
-    },
     {
       "identifier": "http:default",
       "allow": [
-        { "url": "https://api.e-hentai.org/*" },
-        { "url": "https://api.schale.network/*" }
+        { "url": "https://graphql.anilist.co/*" },
+        { "url": "https://api.mangadex.org/*" },
+        { "url": "https://api.mangaupdates.com/*" }
       ]
     }
   ]

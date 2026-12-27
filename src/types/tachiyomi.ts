@@ -6,6 +6,7 @@
  */
 export interface TachiyomiEntry {
   title: string;
+  summary?: string;
   artists: string;
   groups: string;
   parodies: string;

@@ -23,8 +23,8 @@ fn real_library() -> Option<PathBuf> {
     let home = std::env::var("USERPROFILE").ok()?;
     let library = PathBuf::from(home)
         .join("Documents")
-        .join("Mihon Room")
-        .join("Biblioteca");
+        .join("PageVault")
+        .join("Library");
 
     library.is_dir().then_some(library)
 }
@@ -75,11 +75,11 @@ fn spread_folders(library: &Path, wanted: usize) -> Vec<PathBuf> {
 }
 
 /// The policy of a measurement: the defaults of the app with the width
-/// `MIHON_MAX_WIDTH` asks for, so the very same library can be measured under two
+/// `PAGEVAULT_MAX_WIDTH` asks for, so the very same library can be measured under two
 /// caps. Without the variable this is exactly [`options`].
 fn measurement_options() -> OptimizeOptions {
     let max_width =
-        measurement_env("MIHON_MAX_WIDTH", settings::DEFAULT_MAX_WIDTH as usize) as u32;
+        measurement_env("PAGEVAULT_MAX_WIDTH", settings::DEFAULT_MAX_WIDTH as usize) as u32;
 
     OptimizeOptions {
         max_width,
@@ -229,7 +229,7 @@ fn measures_the_savings_on_a_library_sample() {
     };
 
     let destination = std::env::temp_dir()
-        .join("mihon-manager-optimize")
+        .join("pagevault-optimize")
         .join("library-sample");
     let _ = fs::remove_dir_all(&destination);
 
@@ -370,7 +370,7 @@ fn measurement_library() -> Option<PathBuf> {
 fn settings_library() -> Option<PathBuf> {
     let app_data = std::env::var("APPDATA").ok()?;
     let file = PathBuf::from(app_data)
-        .join("com.luans.mihon-manager")
+        .join("com.luans.pagevault")
         .join("settings.json");
     let content = fs::read_to_string(file).ok()?;
     let settings: serde_json::Value = serde_json::from_str(&content).ok()?;
@@ -1015,10 +1015,10 @@ fn measures_the_encoder_choices() {
     );
 }
 
-/// Widths the page is really drawn at: the 1080x2408 screen this library is read
-/// on, in portrait and in landscape. The reader scales every page to the width of
-/// the screen (`SCALE_TYPE_FIT_WIDTH`), which is what the width cap is tuned for.
-const READER_WIDTHS: [u32; 2] = [1080, 2408];
+/// Widths the page is commonly drawn at: 1080px portrait and 2400px landscape/HiDPI.
+/// The reader scales every page to the width of the screen (`SCALE_TYPE_FIT_WIDTH`),
+/// which is what the width cap is tuned for.
+const READER_WIDTHS: [u32; 2] = [1080, 2400];
 
 /// Lossy WebP pages the generation measurement reads from the library.
 const MEASURED_WEBP_PAGES: usize = 4;
@@ -1314,7 +1314,7 @@ fn measures_the_generation_of_a_wide_webp() {
          to 100%, because the two distortions are not independent. Downscaling to \
          1080 hides the resize -- it alone lands above the {:.0} dB this project \
          calls invisible -- so there the second generation is what is left, while \
-         enlarging to 2408 exposes exactly the detail the cap threw away and the \
+         enlarging to 2400 exposes exactly the detail the cap threw away and the \
          resize becomes the dominant term. The two widths bracket the answer, the \
          way portrait and landscape reading do.",
         INVISIBLE_PSNR
@@ -1831,7 +1831,7 @@ fn measures_the_codec_comparison() {
 
 /// Benchmarks WebP, AVIF and JPEG XL at maximum effort (prioritizing file size
 /// reduction over encoding speed) using the real parallel `process_file`
-/// pipeline on the doujinshi in `Biblioteca`.
+/// pipeline on the series in `Library`.
 ///
 /// Set `MIHON_SAMPLE_PAGES=0` to run across every convertible page in the
 /// library (default: 18 stratified pages across all doujinshi folders).
@@ -2028,7 +2028,7 @@ fn measures_max_effort_codec_comparison() {
     ];
 
     let bench_root = std::env::temp_dir()
-        .join("mihon-manager-optimize")
+        .join("pagevault-optimize")
         .join("max-effort-bench");
     let _ = fs::remove_dir_all(&bench_root);
 

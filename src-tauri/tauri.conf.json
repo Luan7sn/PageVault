@@ -1,8 +1,8 @@
 {
   "$schema": "../node_modules/@tauri-apps/cli/config.schema.json",
-  "productName": "mihon-manager",
-  "version": "0.1.0",
-  "identifier": "com.luans.mihon-manager",
+  "productName": "PageVault",
+  "version": "1.0.0",
+  "identifier": "com.luans.pagevault",
   "build": {
     "frontendDist": "../dist",
     "devUrl": "http://localhost:3000",
@@ -12,7 +12,7 @@
   "app": {
     "windows": [
       {
-        "title": "Mihon Manager",
+        "title": "PageVault",
         "width": 800,
         "minWidth": 640,
         "height": 600,
@@ -30,6 +30,21 @@
   "bundle": {
     "active": true,
     "targets": "all",
+    "publisher": "Luan Nascimento",
+    "homepage": "https://github.com/Luan7sn/PageVault",
+    "license": "GPL-3.0-only",
+    "licenseFile": "../LICENSE",
+    "shortDescription": "Local-first desktop suite to organize, audit, edit metadata, and optimize manga & comic libraries.",
+    "windows": {
+      "nsis": {
+        "languages": ["English", "PortugueseBR"],
+        "installMode": "currentUser"
+      }
+    },
+    "externalBin": [
+      "binaries/cjxl",
+      "binaries/avifenc"
+    ],
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",

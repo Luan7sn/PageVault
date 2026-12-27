@@ -17,3 +17,11 @@ __pycache__/
 .idea/
 *.log
 .DS_Store
+
+# Local release packaging output
+release-artifacts/
+
+# Default local PageVault library folders (when repo lives in Documents/PageVault)
+Inbox/
+Library/
+Optimized/

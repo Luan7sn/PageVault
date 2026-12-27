@@ -3,7 +3,11 @@ use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
-use crate::fs_utils::{create_folder, existing_folder_names, folder_name};
+use rayon::prelude::*;
+
+use crate::fs_utils::{
+    create_folder, directory_entries, existing_folder_names, folder_name, recursive_dir_size,
+};
 use crate::settings::{self, OutputFormat};
 
 /// Version of the optimizer policy pipeline; bumped when encoder defaults or
@@ -15,7 +19,7 @@ pub(crate) const POLICY_VERSION: u32 = 3;
 /// build) sees the mismatch and redoes the folders instead of skipping them.
 pub(crate) const POLICY_FILE: &str = ".optimize-policy";
 
-/// Name of the file that records which doujinshi a run has already finished, so a
+/// Name of the file that records which series a run has already finished, so a
 /// run interrupted halfway can be resumed instead of starting over. Its first line
 /// is the policy signature, and the folders of another policy are dropped.
 pub(crate) const DONE_FILE: &str = ".optimize-done";
@@ -34,6 +38,7 @@ pub(crate) struct OptimizeOptions {
     pub(crate) jxl_quality: f32,
     pub(crate) jxl_effort: u8,
     pub(crate) jxl_lossless_jpeg: bool,
+    pub(crate) grayscale: bool,
     /// Packs the chapter folders of the optimized library into `.cbz` archives
     /// after the conversion, which is what the script did unconditionally.
     ///
@@ -55,6 +60,7 @@ impl OptimizeOptions {
             jxl_quality: settings.jxl_quality,
             jxl_effort: settings.jxl_effort,
             jxl_lossless_jpeg: settings.jxl_lossless_jpeg,
+            grayscale: settings.grayscale,
             compact_cbz: settings.compact_cbz,
         }
     }
@@ -63,7 +69,7 @@ impl OptimizeOptions {
     /// and its parameters are included so changing an inactive codec's settings
     /// does not invalidate the current optimized folder.
     pub(crate) fn signature(&self) -> String {
-        match self.output_format {
+        let mut base = match self.output_format {
             OutputFormat::Webp => format!(
                 "v{}-{}-w{}-q{}-m{}",
                 POLICY_VERSION,
@@ -89,7 +95,11 @@ impl OptimizeOptions {
                 self.jxl_effort,
                 u8::from(self.jxl_lossless_jpeg)
             ),
+        };
+        if self.grayscale {
+            base.push_str("-g1");
         }
+        base
     }
 }
 
@@ -279,6 +289,86 @@ pub(crate) fn pending_folders(
         .collect()
 }
 
+#[derive(Clone, Debug, PartialEq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct OptimizationSavingsSummary {
+    pub original_bytes: u64,
+    pub optimized_bytes: u64,
+    pub saved_bytes: i64,
+    pub saved_percent: f64,
+    pub optimized_series_count: usize,
+    pub total_series_count: usize,
+    pub output_format: OutputFormat,
+}
+
+/// Computes total disk usage before/after optimization for series currently
+/// optimized under the active policy (or recorded in `.optimize-done`).
+pub(crate) fn compute_optimization_savings(
+    settings: &settings::Settings,
+) -> OptimizationSavingsSummary {
+    let options = OptimizeOptions::from_settings(settings);
+    let library_entries =
+        directory_entries(Path::new(&settings.library_path)).unwrap_or_default();
+    let total_series_count = library_entries.len();
+
+    if total_series_count == 0 {
+        return OptimizationSavingsSummary {
+            original_bytes: 0,
+            optimized_bytes: 0,
+            saved_bytes: 0,
+            saved_percent: 0.0,
+            optimized_series_count: 0,
+            total_series_count: 0,
+            output_format: options.output_format,
+        };
+    }
+
+    let optimized_root = Path::new(&settings.optimized_path);
+    let mut active_optimized = current_optimized_folders(settings, &options).unwrap_or_default();
+    let done_folders = read_done_folders_readonly(optimized_root, &options);
+    active_optimized.extend(done_folders);
+
+    let matched_pairs: Vec<(PathBuf, PathBuf)> = library_entries
+        .into_iter()
+        .filter_map(|lib_dir| {
+            let name = folder_name(&lib_dir);
+            let key = name.to_lowercase();
+            if !active_optimized.contains(&key) {
+                return None;
+            }
+            let opt_dir = optimized_root.join(&name);
+            if opt_dir.is_dir() {
+                Some((lib_dir, opt_dir))
+            } else {
+                None
+            }
+        })
+        .collect();
+
+    let optimized_series_count = matched_pairs.len();
+    let (original_bytes, optimized_bytes) = matched_pairs
+        .par_iter()
+        .map(|(lib_dir, opt_dir)| (recursive_dir_size(lib_dir), recursive_dir_size(opt_dir)))
+        .reduce(|| (0, 0), |(a1, b1), (a2, b2)| (a1 + a2, b1 + b2));
+
+    let saved_bytes = original_bytes as i64 - optimized_bytes as i64;
+    let saved_percent = if original_bytes > 0 {
+        (saved_bytes as f64 / original_bytes as f64) * 100.0
+    } else {
+        0.0
+    };
+
+    OptimizationSavingsSummary {
+        original_bytes,
+        optimized_bytes,
+        saved_bytes,
+        saved_percent,
+        optimized_series_count,
+        total_series_count,
+        output_format: options.output_format,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -307,7 +397,11 @@ mod tests {
             jxl_quality: settings::DEFAULT_JXL_QUALITY,
             jxl_effort: settings::DEFAULT_JXL_EFFORT,
             jxl_lossless_jpeg: settings::DEFAULT_JXL_LOSSLESS_JPEG,
+            grayscale: settings::DEFAULT_GRAYSCALE,
             compact_cbz: settings::DEFAULT_COMPACT_CBZ,
+            custom_presets: Vec::new(),
+            language: settings::DEFAULT_LANGUAGE.to_string(),
+            ..settings::Settings::default()
         };
         let entries = directory_entries(&source).unwrap();
 
@@ -436,7 +530,11 @@ mod tests {
             jxl_quality: settings::DEFAULT_JXL_QUALITY,
             jxl_effort: settings::DEFAULT_JXL_EFFORT,
             jxl_lossless_jpeg: settings::DEFAULT_JXL_LOSSLESS_JPEG,
+            grayscale: settings::DEFAULT_GRAYSCALE,
             compact_cbz: settings::DEFAULT_COMPACT_CBZ,
+            custom_presets: Vec::new(),
+            language: settings::DEFAULT_LANGUAGE.to_string(),
+            ..settings::Settings::default()
         };
         let options = OptimizeOptions::from_settings(&settings);
         let log = open_done_log(&destination, &options).unwrap();
@@ -483,5 +581,63 @@ mod tests {
             ..avif_opts
         };
         assert_eq!(avif_opts.signature(), unpacked.signature());
+
+        let gray_opts = OptimizeOptions {
+            grayscale: true,
+            ..webp_opts
+        };
+        assert_ne!(webp_opts.signature(), gray_opts.signature());
+        assert!(gray_opts.signature().ends_with("-g1"));
+
+        let original_opts = OptimizeOptions {
+            max_width: settings::ORIGINAL_MAX_WIDTH,
+            ..webp_opts
+        };
+        assert_ne!(webp_opts.signature(), original_opts.signature());
+        assert!(original_opts.signature().contains("-w0-"));
+    }
+
+    #[test]
+    fn compute_optimization_savings_tracks_active_policy_and_resets_when_stale() {
+        let source = fixture("savings-summary");
+        let root = source.parent().unwrap();
+        let destination = root.join("optimized");
+
+        fs::create_dir_all(source.join("Series A")).unwrap();
+        fs::write(source.join("Series A").join("01.png"), vec![1u8; 1000]).unwrap();
+        fs::create_dir_all(source.join("Series B")).unwrap();
+        fs::write(source.join("Series B").join("01.png"), vec![2u8; 500]).unwrap();
+
+        fs::create_dir_all(destination.join("Series A")).unwrap();
+        fs::write(destination.join("Series A").join("01.webp"), vec![3u8; 400]).unwrap();
+
+        let settings = settings::Settings {
+            library_path: source.to_string_lossy().to_string(),
+            optimized_path: destination.to_string_lossy().to_string(),
+            ..settings::Settings::default()
+        };
+
+        // Without policy marker, no series are counted as optimized under current policy.
+        let before_policy = compute_optimization_savings(&settings);
+        assert_eq!(before_policy.total_series_count, 2);
+        assert_eq!(before_policy.optimized_series_count, 0);
+        assert_eq!(before_policy.saved_bytes, 0);
+
+        write_policy(&destination, &OptimizeOptions::from_settings(&settings));
+        let summary = compute_optimization_savings(&settings);
+        assert_eq!(summary.total_series_count, 2);
+        assert_eq!(summary.optimized_series_count, 1);
+        assert_eq!(summary.original_bytes, 1000);
+        assert_eq!(summary.optimized_bytes, 400);
+        assert_eq!(summary.saved_bytes, 600);
+        assert!((summary.saved_percent - 60.0).abs() < 0.01);
+
+        // Changing quality invalidates the policy marker, resetting savings to 0.
+        let stale_settings = settings::Settings {
+            webp_quality: 90.0,
+            ..settings
+        };
+        let stale_summary = compute_optimization_savings(&stale_settings);
+        assert_eq!(stale_summary.optimized_series_count, 0);
     }
 }

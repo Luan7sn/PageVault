@@ -1,0 +1,95 @@
+{
+  "id": "nsfw-metadata",
+  "name": "NSFW Doujinshi Metadata",
+  "version": "1.0.0",
+  "description": "Optional metadata extraction and tag normalization for E-Hentai, ExHentai, and niyaniya.moe.",
+  "category": "nsfw",
+  "providers": [
+    {
+      "id": "ehentai",
+      "name": "E-Hentai / ExHentai",
+      "hosts": ["e-hentai.org", "exhentai.org"],
+      "urlPattern": "(?:g|mpv)/(\\d+)/([0-9a-f]+)",
+      "request": {
+        "method": "POST",
+        "url": "https://api.e-hentai.org/api.php",
+        "headers": {
+          "Content-Type": "application/json"
+        },
+        "bodyTemplate": {
+          "method": "gdata",
+          "gidlist": [["$1:int", "$2"]],
+          "namespace": 1
+        },
+        "batchLimit": 25,
+        "batchField": "gidlist",
+        "responseRoot": "gmetadata"
+      },
+      "mapping": {
+        "title": "title",
+        "fallbackTitle": "title_jpn",
+        "cleanDecoratedTitle": true,
+        "errorField": "error",
+        "categoryLanguageField": "category",
+        "categoryLanguageMap": {
+          "english": "english",
+          "japanese": "japanese",
+          "chinese": "chinese",
+          "non-h": "english",
+          "misc": "english"
+        },
+        "tagsFormat": "colon-namespace",
+        "tagsField": "tags",
+        "namespaceMap": {
+          "artist": "artists",
+          "group": "groups",
+          "parody": "parodies",
+          "character": "characters",
+          "female": "tags",
+          "mixed": "tags",
+          "other": "tags"
+        }
+      }
+    },
+    {
+      "id": "niyaniya",
+      "name": "niyaniya.moe / Schale Network",
+      "hosts": ["niyaniya.moe", "schale.network"],
+      "urlPattern": "(?:g|mpv)/(\\d+)/([0-9a-f]+)",
+      "request": {
+        "method": "GET",
+        "url": "https://api.schale.network/books/detail/$1/$2",
+        "headers": {
+          "Accept": "application/json",
+          "Origin": "https://niyaniya.moe"
+        }
+      },
+      "mapping": {
+        "title": "title",
+        "cleanDecoratedTitle": true,
+        "tagsFormat": "numeric-namespace-objects",
+        "tagsField": "tags",
+        "tagNameField": "name",
+        "tagNamespaceField": "namespace",
+        "defaultNamespace": 0,
+        "namespaceMap": {
+          "0": "tags",
+          "1": "artists",
+          "2": "groups",
+          "3": "parodies",
+          "5": "characters",
+          "9": "tags",
+          "10": "tags",
+          "11": "languages",
+          "12": "tags"
+        },
+        "allowedLanguages": ["english"]
+      }
+    }
+  ],
+  "tagRules": {
+    "validTagsFile": "valid_tags.txt",
+    "invalidTagsFile": "invalid_tags.txt",
+    "substitutionsFile": "tag_substitutions.json"
+  }
+}

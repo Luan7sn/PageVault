@@ -1,23 +1,67 @@
 <script setup lang="ts">
-import { ref, computed, onMounted, watch } from 'vue'
-import type { DoujinshiInfo } from '../types/doujinshi'
-import { useDirectoryScan } from '../composables/useDirectoryScan'
+import { ref, computed, onMounted, onUnmounted, watch } from 'vue'
+import type { SeriesInfo } from '../types/series'
+import { useDirectoryScan, type LibraryFilter } from '../composables/useDirectoryScan'
+import { useI18n } from '../composables/useI18n'
 import { useModal } from '../composables/useModal'
 import { useOperationState } from '../composables/useOperationState'
-import { useSettings, numberFields, type AppSettings, type PathKey } from '../composables/useSettings'
+import { useIntegrityCheck } from '../composables/useIntegrityCheck'
+import { useBatchQueue } from '../composables/useBatchQueue'
+import {
+  useSettings,
+  clampPolicyNumber,
+  metadataTargetOptions,
+  numberFields,
+  outputFormatOptions,
+  type AppSettings,
+  type CustomPreset,
+  type MetadataTarget,
+  type NumericPolicyKey,
+  type OutputFormat,
+  type PathKey
+} from '../composables/useSettings'
+import {
+  DEVICE_PRESETS,
+  applyCustomPreset,
+  applyDevicePreset,
+  createCustomPreset,
+  matchesCustomPreset,
+  matchesDevicePreset,
+  type DevicePreset
+} from '../utils/presets'
+import type { MessageKey } from '../i18n/en'
 import { open } from '@tauri-apps/plugin-dialog'
 import { invoke } from '@tauri-apps/api/core'
+import { formatBytes } from '../utils/format'
+import { SUPPORT_LINKS } from '../data/support'
 import ModalDialog from './ModalDialog.vue'
+import WorkflowPipelineBar from './WorkflowPipelineBar.vue'
+import ExtractModal, { type ExtractCount } from './ExtractModal.vue'
+import OrganizeDryRunModal, {
+  type OrganizePreview,
+  type OrganizeRunOptions
+} from './OrganizeDryRunModal.vue'
+import BatchMetadataModal from './BatchMetadataModal.vue'
+import LibraryDashboard, { type OptimizationSavingsSummary } from './LibraryDashboard.vue'
+import SavingsSimulatorModal from './SavingsSimulatorModal.vue'
+import BatchQueueModal from './BatchQueueModal.vue'
 
 const emit = defineEmits<{
-  (e: 'select', doujinshi: DoujinshiInfo): void
+  (e: 'select', series: SeriesInfo): void
+  (e: 'check-integrity', path: string): void
 }>()
+
+const { t } = useI18n()
 
 const {
   rootPath,
-  doujinshiList,
+  seriesList,
   isScanning,
+  isRefreshing,
   scanError,
+  searchQuery,
+  activeFilter,
+  clearFilters,
   scanDirectory,
   refreshDirectory,
   getDefaultDirectory
@@ -33,23 +77,123 @@ const {
   runOperation,
   takeOperationResult
 } = useOperationState()
+const { report: integrityReport } = useIntegrityCheck()
+const { isQueueRunning, activeOrPendingCount } = useBatchQueue()
 
 // Organizer/optimizer counters
+const extractCount = ref(0)
 const organizerCount = ref(0)
 const optimizePending = ref(0)
 const optimizeTotal = ref(0)
+const savingsSummary = ref<OptimizationSavingsSummary | null>(null)
+const jxlAvailable = ref<boolean | null>(null)
+const isCancelling = ref(false)
+const customPresetName = ref('')
+const settingsDetailsRef = ref<HTMLDetailsElement | null>(null)
+const searchInputRef = ref<HTMLInputElement | null>(null)
+const showSimulator = ref(false)
+const showBatchQueue = ref(false)
+
+// Extractor modal & quick menu
+const showExtractModal = ref(false)
+const extractInitialMode = ref<'inbox' | 'custom'>('inbox')
+const extractCustomPath = ref('')
+const showExtractMenu = ref(false)
+const extractMenuRef = ref<HTMLElement | null>(null)
+
+function handleDocumentClick(event: MouseEvent) {
+  if (!showExtractMenu.value || !extractMenuRef.value) return
+  if (!(event.target instanceof Node) || !extractMenuRef.value.contains(event.target)) {
+    showExtractMenu.value = false
+  }
+}
+
+// Organize Dry-Run preview modal
+const showOrganizePreview = ref(false)
+const organizePreview = ref<OrganizePreview | null>(null)
+const organizePreviewLoading = ref(false)
+const organizePreviewError = ref<string | null>(null)
+
+// Batch selection & metadata editing
+const batchMode = ref(false)
+const selectedPaths = ref<string[]>([])
+const showBatchModal = ref(false)
+
+const selectedSeriesList = computed(() => {
+  const set = new Set(selectedPaths.value)
+  return seriesList.value.filter(s => set.has(s.path))
+})
+
+function toggleBatchMode() {
+  batchMode.value = !batchMode.value
+  if (!batchMode.value) selectedPaths.value = []
+}
+
+function toggleSeriesSelection(path: string) {
+  if (selectedPaths.value.includes(path)) {
+    selectedPaths.value = selectedPaths.value.filter(p => p !== path)
+  } else {
+    selectedPaths.value = [...selectedPaths.value, path]
+  }
+}
+
+function selectAllVisible() {
+  selectedPaths.value = filteredSeries.value.map(s => s.path)
+}
+
+function clearBatchSelection() {
+  selectedPaths.value = []
+}
+
+async function handleBatchApplied() {
+  const directory = rootPath.value || await getDefaultDirectory()
+  if (directory) await refreshDirectory(directory)
+}
 
 // Path settings
-const pathFields: { key: PathKey; label: string }[] = [
-  { key: 'organizerPath', label: 'Organizer' },
-  { key: 'libraryPath', label: 'Library' },
-  { key: 'optimizedPath', label: 'Optimized' }
+const pathFields: { key: PathKey; labelKey: MessageKey }[] = [
+  { key: 'organizerPath', labelKey: 'scanner.path.organizer' },
+  { key: 'libraryPath', labelKey: 'scanner.path.library' },
+  { key: 'optimizedPath', labelKey: 'scanner.path.optimized' }
 ]
 const draftSettings = ref<AppSettings | null>(null)
 const isSavingSettings = ref(false)
 
-/** The optimizer policy fields, i.e. "Max width" and "WebP quality". */
-type PolicyKey = (typeof numberFields)[number]['key']
+const visibleNumberFields = computed(() => {
+  const format = draftSettings.value?.outputFormat ?? 'webp'
+  return numberFields.filter(field => !field.format || field.format === format)
+})
+
+const selectedFormatOption = computed(() => {
+  const format = draftSettings.value?.outputFormat ?? 'webp'
+  return outputFormatOptions.find(option => option.value === format) ?? outputFormatOptions[0]
+})
+
+function formatPolicyDescription(current: AppSettings): string {
+  const base = current.maxWidth === 0
+    ? t('scanner.policy.originalWidth')
+    : t('scanner.policy.cappedWidth', { width: current.maxWidth })
+
+  const codec = (() => {
+    switch (current.outputFormat) {
+      case 'avif':
+        return `AVIF (q ${current.avifQuality}, speed ${current.avifSpeed})`
+      case 'jxl':
+        return `JPEG XL (q ${current.jxlQuality}, effort ${current.jxlEffort}${
+          current.jxlLosslessJpeg ? ', lossless JPEG' : ''
+        })`
+      default:
+        return `WebP (q ${current.webpQuality}, effort ${current.webpMethod})`
+    }
+  })()
+
+  const grayscale = current.grayscale ? t('scanner.policy.grayscaleSuffix') : ''
+  const packing = current.compactCbz
+    ? t('scanner.policy.packCbz')
+    : t('scanner.policy.keepFolders')
+
+  return `${base} — ${codec}${grayscale}${packing}`
+}
 
 /**
  * Policy the optimizer would use right now, i.e. the values stored on disk and
@@ -58,18 +202,44 @@ type PolicyKey = (typeof numberFields)[number]['key']
 const policySummary = computed(() => {
   const current = savedSettings.value
   if (!current) return ''
-
-  return (
-    `pages are capped at ${current.maxWidth}px of width and encoded at WebP quality ` +
-    `${current.webpQuality}, with encoder effort ${current.webpMethod}` +
-    (current.compactCbz
-      ? '; the chapter folders are packed into .cbz'
-      : '; the chapters stay as folders')
-  )
+  return formatPolicyDescription(current)
 })
 
-const xmlCount = computed(() => doujinshiList.value.filter(d => d.hasExistingXml).length)
+const xmlCount = computed(() => seriesList.value.filter(d => d.hasExistingXml).length)
+const noXmlCount = computed(() => seriesList.value.length - xmlCount.value)
+const noCoverCount = computed(() => seriesList.value.filter(d => !d.coverPath).length)
 const optimizedCount = computed(() => optimizeTotal.value - optimizePending.value)
+
+const quickFilters = computed<{ key: LibraryFilter; label: string; count: number }[]>(() => [
+  { key: 'all', label: t('scanner.filter.all'), count: seriesList.value.length },
+  { key: 'no-xml', label: t('scanner.filter.noXml'), count: noXmlCount.value },
+  { key: 'no-cover', label: t('scanner.filter.noCover'), count: noCoverCount.value }
+])
+
+const hasActiveFilter = computed(
+  () => searchQuery.value.trim().length > 0 || activeFilter.value !== 'all'
+)
+
+const filteredSeries = computed(() => {
+  const query = searchQuery.value.trim().toLowerCase()
+
+  return seriesList.value.filter(item => {
+    if (activeFilter.value === 'no-xml' && item.hasExistingXml) return false
+    if (activeFilter.value === 'no-cover' && item.coverPath !== null) return false
+    if (query && !item.name.toLowerCase().includes(query)) return false
+    return true
+  })
+})
+
+async function loadExtractCount() {
+  try {
+    const result = await invoke<ExtractCount>('count_extractable_archives', { path: null })
+    extractCount.value = result.count
+  } catch (err) {
+    console.error('Error reading the extractable archive count:', err)
+    extractCount.value = 0
+  }
+}
 
 async function loadOrganizerCount() {
   try {
@@ -93,9 +263,32 @@ async function loadOptimizeCount() {
   }
 }
 
+async function loadJxlAvailability() {
+  try {
+    jxlAvailable.value = await invoke<boolean>('check_jxl_available')
+  } catch (err) {
+    console.error('Error checking cjxl availability:', err)
+    jxlAvailable.value = false
+  }
+}
+
+async function loadSavingsSummary() {
+  try {
+    savingsSummary.value = await invoke<OptimizationSavingsSummary>('get_optimization_savings')
+  } catch (err) {
+    console.error('Error reading optimization savings:', err)
+    savingsSummary.value = null
+  }
+}
+
 /** Reloads the counters shown on the tool buttons, which live on disk. */
 async function refreshCounters(): Promise<void> {
-  await Promise.all([loadOrganizerCount(), loadOptimizeCount()])
+  await Promise.all([
+    loadExtractCount(),
+    loadOrganizerCount(),
+    loadOptimizeCount(),
+    loadSavingsSummary()
+  ])
 }
 
 /** Refreshes the counters and the library list after a change on disk. */
@@ -118,12 +311,20 @@ async function handleSelectDirectory() {
 }
 
 async function handleRescan() {
-  // The counters live on disk as well, so they are reloaded along with the list.
   await refreshAll()
 }
 
-function handleSelectDoujinshi(doujinshi: DoujinshiInfo) {
-  emit('select', doujinshi)
+function handleSelectSeries(series: SeriesInfo) {
+  if (batchMode.value) {
+    toggleSeriesSelection(series.path)
+    return
+  }
+  emit('select', series)
+}
+
+function handleCheckIntegrity() {
+  const target = rootPath.value || savedSettings.value?.libraryPath || ''
+  emit('check-integrity', target)
 }
 
 async function handleSelectPath(key: PathKey) {
@@ -139,33 +340,103 @@ async function handleSelectPath(key: PathKey) {
   draftSettings.value = { ...draftSettings.value, [key]: selected }
 }
 
+function handleApplyDevicePreset(preset: DevicePreset) {
+  if (!draftSettings.value) return
+  draftSettings.value = applyDevicePreset(draftSettings.value, preset)
+}
+
+function handleApplyCustomPreset(preset: CustomPreset) {
+  if (!draftSettings.value) return
+  draftSettings.value = applyCustomPreset(draftSettings.value, preset)
+}
+
+async function handleSaveCustomPreset() {
+  const current = draftSettings.value
+  const name = customPresetName.value.trim()
+  if (!current || !name) return
+
+  const created = createCustomPreset(name, current)
+  const nextSettings: AppSettings = {
+    ...current,
+    customPresets: [...current.customPresets, created]
+  }
+  draftSettings.value = nextSettings
+  customPresetName.value = ''
+
+  try {
+    const saved = await saveSettings(nextSettings)
+    draftSettings.value = { ...saved }
+  } catch (err) {
+    console.error('Error saving custom preset:', err)
+  }
+}
+
+async function handleDeleteCustomPreset(id: string) {
+  const current = draftSettings.value
+  if (!current) return
+
+  const nextSettings: AppSettings = {
+    ...current,
+    customPresets: current.customPresets.filter(preset => preset.id !== id)
+  }
+  draftSettings.value = nextSettings
+
+  try {
+    const saved = await saveSettings(nextSettings)
+    draftSettings.value = { ...saved }
+  } catch (err) {
+    console.error('Error deleting custom preset:', err)
+  }
+}
+
+function handleOutputFormatChange(event: Event) {
+  const select = event.target as HTMLSelectElement
+  const current = draftSettings.value
+  if (!current) return
+
+  const value = select.value as OutputFormat
+  if (value !== 'webp' && value !== 'avif' && value !== 'jxl') return
+
+  draftSettings.value = { ...current, outputFormat: value }
+}
+
 /**
- * Applies a policy field, clamped to the range the app accepts. A field left
- * empty (or filled with something that is not a number) keeps the value it had,
- * and the input shows it again.
+ * Applies a policy field, clamped to the range the app accepts. Allows `0`
+ * for `maxWidth` (Original), `webpMethod`, and `avifSpeed`.
  */
-function handleNumberChange(key: PolicyKey, event: Event) {
+function handleNumberChange(key: NumericPolicyKey, event: Event) {
   const input = event.target as HTMLInputElement
   const current = draftSettings.value
-  const field = numberFields.find(candidate => candidate.key === key)
+  if (!current) return
 
-  if (!current || !field) return
+  const raw = input.value.trim()
+  const parsed = Math.round(Number(raw))
 
-  const parsed = Math.round(Number(input.value))
-
-  if (!Number.isFinite(parsed) || parsed <= 0) {
+  if (raw === '' || !Number.isFinite(parsed)) {
     input.value = String(current[key])
     return
   }
 
-  const value = Math.min(field.max, Math.max(field.min, parsed))
+  const value = clampPolicyNumber(key, parsed)
   input.value = String(value)
 
-  // One indexed write covers the three counters: they all hold a number.
-  const next: AppSettings = { ...current }
-  next[key] = value
+  draftSettings.value = { ...current, [key]: value }
+}
 
-  draftSettings.value = next
+function handleJxlLosslessJpegChange(event: Event) {
+  const input = event.target as HTMLInputElement
+  const current = draftSettings.value
+  if (!current) return
+
+  draftSettings.value = { ...current, jxlLosslessJpeg: input.checked }
+}
+
+function handleGrayscaleChange(event: Event) {
+  const input = event.target as HTMLInputElement
+  const current = draftSettings.value
+  if (!current) return
+
+  draftSettings.value = { ...current, grayscale: input.checked }
 }
 
 /** Applies the packing checkbox, which needs no clamping: a checkbox is boolean. */
@@ -178,6 +449,41 @@ function handleCompactCbzChange(event: Event) {
   draftSettings.value = { ...current, compactCbz: input.checked }
 }
 
+function handleMetadataTargetChange(event: Event) {
+  const select = event.target as HTMLSelectElement
+  const current = draftSettings.value
+  if (!current) return
+
+  const value = select.value as MetadataTarget
+  if (value !== 'mihon' && value !== 'komga' && value !== 'hybrid') return
+
+  draftSettings.value = { ...current, metadataTarget: value }
+}
+
+function hasActivePolicyChanged(previous: AppSettings | null, next: AppSettings): boolean {
+  if (!previous) return false
+  if (
+    previous.outputFormat !== next.outputFormat ||
+    previous.maxWidth !== next.maxWidth ||
+    previous.grayscale !== next.grayscale
+  ) {
+    return true
+  }
+
+  switch (next.outputFormat) {
+    case 'avif':
+      return previous.avifQuality !== next.avifQuality || previous.avifSpeed !== next.avifSpeed
+    case 'jxl':
+      return (
+        previous.jxlQuality !== next.jxlQuality ||
+        previous.jxlEffort !== next.jxlEffort ||
+        previous.jxlLosslessJpeg !== next.jxlLosslessJpeg
+      )
+    default:
+      return previous.webpQuality !== next.webpQuality || previous.webpMethod !== next.webpMethod
+  }
+}
+
 async function handleSaveSettings() {
   if (!draftSettings.value) return
 
@@ -185,77 +491,131 @@ async function handleSaveSettings() {
   const previous = savedSettings.value ? { ...savedSettings.value } : null
 
   try {
-    const nextSettings = { ...draftSettings.value }
-    await saveSettings(nextSettings)
-    draftSettings.value = nextSettings
+    const saved = await saveSettings({ ...draftSettings.value })
+    draftSettings.value = { ...saved }
     await refreshCounters()
 
-    const policyChanged =
-      previous !== null &&
-      (previous.maxWidth !== nextSettings.maxWidth ||
-        previous.webpQuality !== nextSettings.webpQuality ||
-        previous.webpMethod !== nextSettings.webpMethod)
-
-    const packingChanged = previous !== null && previous.compactCbz !== nextSettings.compactCbz
+    const policyChanged = hasActivePolicyChanged(previous, saved)
+    const packingChanged = previous !== null && previous.compactCbz !== saved.compactCbz
+    const extra = policyChanged
+      ? t('scanner.modal.policyChangedExtra')
+      : packingChanged
+        ? t('scanner.modal.packingChangedExtra')
+        : ''
 
     await showModal({
-      title: 'Settings saved',
-      message:
-        `Library folder:\n${nextSettings.libraryPath}\n\n` +
-        `Optimizer: pages are capped at ${nextSettings.maxWidth}px of width and encoded ` +
-        `at WebP quality ${nextSettings.webpQuality} with encoder effort ` +
-        `${nextSettings.webpMethod}.` +
-        (nextSettings.compactCbz
-          ? '\n\nChapters are packed into .cbz at the end of the next optimization.'
-          : '\n\nChapters stay as folders in the optimized folder.') +
-        (policyChanged
-          ? '\n\nThe next optimization rebuilds every doujinshi, because the optimized folder ' +
-            'was produced with the previous values.'
-          : packingChanged
-            ? '\n\nThe pages are already converted, so the next run only rearranges the chapters.'
-            : '')
+      title: t('scanner.modal.settingsSavedTitle'),
+      message: t('scanner.modal.settingsSavedBody', {
+        libraryPath: saved.libraryPath,
+        policy: formatPolicyDescription(saved),
+        extra
+      })
     })
-    await scanDirectory(nextSettings.libraryPath)
+    await scanDirectory(saved.libraryPath)
   } catch (err) {
     console.error('Error saving the settings:', err)
-    await showModal({ title: 'Error', message: String(err) })
+    await showModal({ title: t('common.error'), message: String(err) })
   } finally {
     isSavingSettings.value = false
   }
 }
 
-async function handleOrganize() {
-  const confirmed = await showModal({
-    title: 'Organize Doujinshi',
-    message: `${organizerCount.value} doujinshi found in the Organizer folder.\n\nThis will organize them (create the cover and the Chapter 1 folder) and move them to the library.\n\nFolders that already exist in the library are kept, the new one is moved as "name (2)".\n\nProceed?`,
-    showCancel: true,
-    confirmText: 'Organize'
-  })
-  if (!confirmed) return
+function handleOpenExtractModal(mode: 'inbox' | 'custom' = 'inbox', customPath = '') {
+  showExtractMenu.value = false
+  extractInitialMode.value = mode
+  extractCustomPath.value = customPath
+  showExtractModal.value = true
+}
 
-  // The outcome and the refresh are handled by `reportFinishedOperation`, which
-  // also covers the case where the user leaves this screen mid operation.
-  await runOperation('organize', () => invoke<string>('run_organize'))
+async function handleOpenExtractFolder() {
+  showExtractMenu.value = false
+  const selected = await open({
+    multiple: false,
+    directory: true,
+    defaultPath: savedSettings.value?.organizerPath
+  })
+
+  if (!selected || typeof selected !== 'string') return
+  handleOpenExtractModal('custom', selected)
+}
+
+async function handleConfirmExtract(payload: { targetPath: string | null; moveToTrash: boolean }) {
+  showExtractModal.value = false
+  await runOperation('extract', () =>
+    invoke<string>('run_extract', {
+      targetPath: payload.targetPath,
+      moveToTrash: payload.moveToTrash
+    })
+  )
+}
+
+async function handleOpenOrganizePreview() {
+  showExtractMenu.value = false
+  showOrganizePreview.value = true
+  organizePreviewLoading.value = true
+  organizePreviewError.value = null
+  organizePreview.value = null
+
+  try {
+    organizePreview.value = await invoke<OrganizePreview>('preview_organize')
+  } catch (err) {
+    console.error('Error previewing organize:', err)
+    organizePreviewError.value = err instanceof Error ? err.message : String(err)
+  } finally {
+    organizePreviewLoading.value = false
+  }
+}
+
+async function handleConfirmOrganize(options: OrganizeRunOptions) {
+  showOrganizePreview.value = false
+  await runOperation('organize', () => invoke<string>('run_organize', { options }))
+}
+
+function handleToggleSettings() {
+  if (!settingsDetailsRef.value) return
+  settingsDetailsRef.value.open = !settingsDetailsRef.value.open
 }
 
 async function handleOptimize() {
   const policy = policySummary.value
+  const policyLine = policy ? t('scanner.modal.optimizeSettingsLine', { policy }) : ''
   const confirmed = await showModal({
-    title: 'Optimize Images',
-    message:
-      'This will optimize all images in the library and save them to the optimized folder.\n\n' +
-      'Original files are preserved and already optimized folders are skipped.\n\n' +
-      (policy ? `Settings: ${policy}.\n\n` : '') +
-      'Pages are encoded again, exactly like the original script, and the result is ' +
-      'written whether or not it is smaller than the source. A page that is already a ' +
-      'WebP the width cap would not touch is kept as it is.\n\n' +
-      'Proceed?',
+    title: t('scanner.modal.optimizeTitle'),
+    message: t('scanner.modal.optimizeBody', { policyLine }),
     showCancel: true,
-    confirmText: 'Optimize'
+    confirmText: t('scanner.modal.optimizeConfirm')
   })
   if (!confirmed) return
 
   await runOperation('optimize', () => invoke<string>('run_optimize'))
+}
+
+async function handleCancelOptimize() {
+  if (runningOperation.value !== 'optimize' || isCancelling.value) return
+
+  isCancelling.value = true
+  try {
+    await invoke('cancel_optimize')
+  } catch (err) {
+    console.error('Error cancelling optimization:', err)
+    isCancelling.value = false
+  }
+}
+
+async function handleSelectSimulatedCodec(format: OutputFormat) {
+  const current = draftSettings.value ?? savedSettings.value
+  if (!current) return
+
+  const nextSettings: AppSettings = { ...current, outputFormat: format }
+  draftSettings.value = nextSettings
+  try {
+    const saved = await saveSettings(nextSettings)
+    draftSettings.value = { ...saved }
+    await refreshCounters()
+  } catch (err) {
+    console.error('Error applying simulated codec:', err)
+  }
+  showSimulator.value = false
 }
 
 /**
@@ -266,31 +626,80 @@ async function reportFinishedOperation(): Promise<void> {
   const result = takeOperationResult()
   if (!result) return
 
-  await showModal(
-    result.ok
-      ? { title: 'Finished', message: result.message }
-      : { title: 'Error', message: result.message }
-  )
-
-  // Organizing moves folders in and out of the library, while the optimizer only
-  // writes to the optimized folder, so only the counters change there.
   if (result.operation === 'optimize') {
     await refreshCounters()
-    return
   }
 
-  await refreshAll()
+  if (!isQueueRunning.value) {
+    const showGratitude =
+      result.ok &&
+      result.operation === 'optimize' &&
+      !result.message.toLowerCase().includes('cancelled') &&
+      !(savedSettings.value?.hideSupportLinks ?? false) &&
+      savingsSummary.value !== null &&
+      savingsSummary.value.savedBytes > 0
+
+    const supportNote = showGratitude && savingsSummary.value
+      ? t('scanner.modal.optimizeSupportNote', {
+          saved: formatBytes(savingsSummary.value.savedBytes),
+          percent: savingsSummary.value.savedPercent.toFixed(1)
+        })
+      : undefined
+
+    const supportActions = showGratitude
+      ? [
+          { label: t('support.kofi'), url: SUPPORT_LINKS.kofi },
+          { label: t('support.githubSponsors'), url: SUPPORT_LINKS.githubSponsors }
+        ]
+      : undefined
+
+    await showModal(
+      result.ok
+        ? { title: t('common.finished'), message: result.message, supportNote, supportActions }
+        : { title: t('common.error'), message: result.message }
+    )
+  }
+
+  if (result.operation !== 'optimize') {
+    await refreshAll()
+  }
 }
 
-// The progress listeners live in `useOperationState`, so an operation that is
-// still running when this screen comes back shows up right away.
+defineExpose({
+  focusSearch: () => searchInputRef.value?.focus(),
+  rescan: handleRescan,
+  selectDirectory: handleSelectDirectory,
+  openSimulator: () => { showSimulator.value = true },
+  openQueue: () => { showBatchQueue.value = true },
+  openExtractForPath: (path: string) => handleOpenExtractModal('custom', path),
+  scanDroppedDirectory: (path: string) => scanDirectory(path),
+  hasOpenSubmodal: () =>
+    isOpen.value ||
+    showExtractMenu.value ||
+    showExtractModal.value ||
+    showOrganizePreview.value ||
+    showBatchModal.value ||
+    showSimulator.value ||
+    showBatchQueue.value,
+  closeTopSubmodal: () => {
+    if (showExtractMenu.value) showExtractMenu.value = false
+    else if (showSimulator.value) showSimulator.value = false
+    else if (showBatchQueue.value) showBatchQueue.value = false
+    else if (showBatchModal.value) showBatchModal.value = false
+    else if (showOrganizePreview.value) showOrganizePreview.value = false
+    else if (showExtractModal.value) showExtractModal.value = false
+  }
+})
+
 watch(runningOperation, async (current, previous) => {
+  if (current === null) isCancelling.value = false
   if (previous === null || current !== null) return
 
   await reportFinishedOperation()
 })
 
 onMounted(async () => {
+  window.addEventListener('click', handleDocumentClick, true)
   try {
     const settings = await loadSettings()
     draftSettings.value = { ...settings }
@@ -298,22 +707,22 @@ onMounted(async () => {
     console.error('Error loading the settings:', err)
   }
 
-  await refreshCounters()
+  await Promise.all([refreshCounters(), loadJxlAvailability()])
 
-  // An operation may have finished while the editor was open; its outcome is
-  // reported before the library is refreshed.
   await reportFinishedOperation()
 
   const directory = rootPath.value || await getDefaultDirectory()
   if (!directory) return
 
-  // The first visit needs the visible loading state; coming back from the editor
-  // revalidates in the background, so the list never flashes.
-  if (doujinshiList.value.length === 0) {
+  if (seriesList.value.length === 0) {
     await scanDirectory(directory)
   } else {
     await refreshDirectory(directory)
   }
+})
+
+onUnmounted(() => {
+  window.removeEventListener('click', handleDocumentClick, true)
 })
 </script>
 <template>
@@ -321,37 +730,73 @@ onMounted(async () => {
     <div class="flex flex-col gap-4">
       <!-- Header with buttons -->
       <div class="flex flex-wrap items-center justify-between gap-2">
-        <h2 class="section-title">Directory Scanner</h2>
+        <h2 class="section-title">{{ t('scanner.title') }}</h2>
         <div class="flex flex-wrap items-center gap-2">
           <button
             type="button"
             class="btn btn-sm"
-            @click="handleRescan"
-            :disabled="isScanning || runningOperation !== null"
+            @click="handleCheckIntegrity"
+            :disabled="isScanning || isRefreshing || runningOperation !== null"
           >
-            {{ isScanning ? 'Scanning...' : 'Rescan' }}
+            {{ t('scanner.checkIntegrity') }}
+          </button>
+          <button
+            type="button"
+            class="btn btn-sm"
+            @click="handleRescan"
+            :disabled="isScanning || isRefreshing || runningOperation !== null"
+          >
+            {{ isScanning ? t('scanner.scanning') : isRefreshing ? t('scanner.refreshing') : t('scanner.rescan') }}
           </button>
           <button
             type="button"
             class="btn btn-primary"
             @click="handleSelectDirectory"
-            :disabled="isScanning || runningOperation !== null"
+            :disabled="isScanning || isRefreshing || runningOperation !== null"
           >
-            Select Directory
+            {{ t('scanner.selectDirectory') }}
           </button>
         </div>
       </div>
 
-      <!-- Path settings -->
-      <details class="panel-inset">
-        <summary class="cursor-pointer text-sm font-semibold text-zinc-200 marker:text-zinc-600">Folders and optimizer</summary>
-        <div class="flex flex-col gap-2 mt-3">
+      <!-- Core workflow pipeline -->
+      <WorkflowPipelineBar
+        :series-count="seriesList.length"
+        :organizer-count="organizerCount"
+        :extract-count="extractCount"
+        :optimized-count="optimizedCount"
+        :optimize-total="optimizeTotal"
+        :compact-cbz="savedSettings?.compactCbz ?? true"
+        :output-format="savedSettings?.outputFormat ?? 'webp'"
+        :busy="isScanning || isRefreshing || runningOperation !== null"
+        @scan="handleRescan"
+        @organize="handleOpenOrganizePreview"
+        @optimize="handleOptimize"
+        @toggle-settings="handleToggleSettings"
+      />
+
+      <!-- Library Health Dashboard -->
+      <LibraryDashboard
+        v-if="seriesList.length > 0 || savingsSummary !== null"
+        :series-list="seriesList"
+        :savings="savingsSummary"
+        :integrity-report="integrityReport"
+        :active-filter="activeFilter"
+        @filter-select="activeFilter = $event"
+        @check-integrity="handleCheckIntegrity"
+        @open-simulator="showSimulator = true"
+      />
+
+      <!-- Path & optimizer settings -->
+      <details ref="settingsDetailsRef" class="panel-inset">
+        <summary class="cursor-pointer text-sm font-semibold text-zinc-200 marker:text-zinc-600">{{ t('scanner.settingsSummary') }}</summary>
+        <div class="flex flex-col gap-3 mt-3">
           <div
             v-for="field in pathFields"
             :key="field.key"
             class="flex flex-col sm:flex-row sm:items-center gap-2"
           >
-            <span class="sm:w-24 shrink-0 text-sm text-zinc-400">{{ field.label }}</span>
+            <span class="sm:w-28 shrink-0 text-sm text-zinc-400">{{ t(field.labelKey) }}</span>
             <input
               type="text"
               readonly
@@ -364,19 +809,111 @@ onMounted(async () => {
               class="btn btn-sm"
               @click="handleSelectPath(field.key)"
             >
-              Change
+              {{ t('common.change') }}
             </button>
           </div>
 
-          <!-- Optimizer policy. The values are clamped on the Rust side too, so
-               a hand edited settings.json cannot break the optimizer. -->
           <template v-if="draftSettings">
+            <!-- Device presets -->
+            <div class="flex flex-col sm:flex-row sm:items-start gap-2 border-t border-zinc-800/60 pt-3">
+              <span class="sm:w-28 shrink-0 text-sm text-zinc-400 sm:pt-1">{{ t('scanner.presets.deviceLabel') }}</span>
+              <div class="flex flex-wrap gap-1.5 flex-1">
+                <button
+                  v-for="preset in DEVICE_PRESETS"
+                  :key="preset.id"
+                  type="button"
+                  class="filter-pill"
+                  :class="{ 'filter-pill-active': matchesDevicePreset(draftSettings, preset) }"
+                  :data-preset-id="preset.id"
+                  @click="handleApplyDevicePreset(preset)"
+                >
+                  {{ t(preset.labelKey) }}
+                </button>
+              </div>
+            </div>
+
+            <!-- Custom presets -->
+            <div class="flex flex-col sm:flex-row sm:items-start gap-2">
+              <span class="sm:w-28 shrink-0 text-sm text-zinc-400 sm:pt-1">{{ t('scanner.presets.customLabel') }}</span>
+              <div class="flex flex-col gap-2 flex-1">
+                <div v-if="draftSettings.customPresets.length > 0" class="flex flex-wrap gap-1.5">
+                  <div
+                    v-for="preset in draftSettings.customPresets"
+                    :key="preset.id"
+                    class="inline-flex items-center rounded-control border text-xs transition-colors"
+                    :class="matchesCustomPreset(draftSettings, preset)
+                      ? 'border-accent/50 bg-accent/15 text-accent-soft'
+                      : 'border-zinc-800 bg-zinc-950/50 text-zinc-300'"
+                  >
+                    <button
+                      type="button"
+                      class="px-2.5 py-1 font-medium cursor-pointer"
+                      @click="handleApplyCustomPreset(preset)"
+                    >
+                      {{ preset.name }}
+                    </button>
+                    <button
+                      type="button"
+                      class="px-1.5 py-1 text-zinc-500 hover:text-red-300 cursor-pointer"
+                      :aria-label="t('scanner.presets.deletePreset', { name: preset.name })"
+                      @click="handleDeleteCustomPreset(preset.id)"
+                    >
+                      ×
+                    </button>
+                  </div>
+                </div>
+                <div class="flex items-center gap-2">
+                  <input
+                    v-model="customPresetName"
+                    type="text"
+                    class="max-w-xs"
+                    :placeholder="t('scanner.presets.customPlaceholder')"
+                  >
+                  <button
+                    type="button"
+                    class="btn btn-sm shrink-0"
+                    :disabled="!customPresetName.trim()"
+                    @click="handleSaveCustomPreset"
+                  >
+                    {{ t('scanner.presets.savePreset') }}
+                  </button>
+                </div>
+              </div>
+            </div>
+
+            <div class="flex flex-col sm:flex-row sm:items-center gap-2 border-t border-zinc-800/60 pt-3">
+              <label for="output-format" class="sm:w-28 shrink-0 text-sm text-zinc-400">{{ t('scanner.format.label') }}</label>
+              <select
+                id="output-format"
+                class="w-36 shrink-0"
+                :value="draftSettings.outputFormat"
+                @change="handleOutputFormatChange"
+              >
+                <option
+                  v-for="option in outputFormatOptions"
+                  :key="option.value"
+                  :value="option.value"
+                  class="custom-option"
+                >
+                  {{ option.label }}
+                </option>
+              </select>
+              <span class="field-hint">{{ t(selectedFormatOption.hintKey) }}</span>
+            </div>
+
             <div
-              v-for="field in numberFields"
+              v-if="draftSettings.outputFormat === 'jxl' && jxlAvailable === false"
+              class="rounded-control border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-300"
+            >
+              {{ t('scanner.jxlMissingWarning') }}
+            </div>
+
+            <div
+              v-for="field in visibleNumberFields"
               :key="field.key"
               class="flex flex-col sm:flex-row sm:items-center gap-2"
             >
-              <span class="sm:w-24 shrink-0 text-sm text-zinc-400">{{ field.label }}</span>
+              <span class="sm:w-28 shrink-0 text-sm text-zinc-400">{{ t(field.labelKey) }}</span>
               <input
                 type="number"
                 :min="field.min"
@@ -386,12 +923,43 @@ onMounted(async () => {
                 :value="draftSettings?.[field.key] ?? ''"
                 @change="handleNumberChange(field.key, $event)"
               >
-              <span class="field-hint">{{ field.hint }}</span>
+              <span class="field-hint">{{ t(field.hintKey) }}</span>
             </div>
-            <!-- Chapters are packed into .cbz the way the original script did it;
-                 turning it off keeps the pages as folders the reader also reads. -->
+
+            <div
+              v-if="draftSettings.outputFormat === 'jxl'"
+              class="flex flex-col sm:flex-row sm:items-center gap-2"
+            >
+              <span class="sm:w-28 shrink-0 text-sm text-zinc-400">{{ t('scanner.jxlLossless.label') }}</span>
+              <label class="flex items-center gap-2 text-sm text-zinc-300">
+                <input
+                  type="checkbox"
+                  class="shrink-0"
+                  :checked="draftSettings.jxlLosslessJpeg"
+                  @change="handleJxlLosslessJpegChange"
+                >
+                {{ t('scanner.jxlLossless.checkbox') }}
+              </label>
+              <span class="field-hint">{{ t('scanner.jxlLossless.hint') }}</span>
+            </div>
+
             <div class="flex flex-col sm:flex-row sm:items-center gap-2">
-              <span class="sm:w-24 shrink-0 text-sm text-zinc-400">Chapters</span>
+              <span class="sm:w-28 shrink-0 text-sm text-zinc-400">{{ t('scanner.grayscale.label') }}</span>
+              <label class="flex items-center gap-2 text-sm text-zinc-300">
+                <input
+                  id="grayscale-toggle"
+                  type="checkbox"
+                  class="shrink-0"
+                  :checked="draftSettings.grayscale"
+                  @change="handleGrayscaleChange"
+                >
+                {{ t('scanner.grayscale.checkbox') }}
+              </label>
+              <span class="field-hint">{{ t('scanner.grayscale.hint') }}</span>
+            </div>
+
+            <div class="flex flex-col sm:flex-row sm:items-center gap-2">
+              <span class="sm:w-28 shrink-0 text-sm text-zinc-400">{{ t('scanner.chapters.label') }}</span>
               <label class="flex items-center gap-2 text-sm text-zinc-300">
                 <input
                   type="checkbox"
@@ -399,11 +967,30 @@ onMounted(async () => {
                   :checked="draftSettings.compactCbz"
                   @change="handleCompactCbzChange"
                 >
-                Pack into .cbz
+                {{ t('scanner.chapters.checkbox') }}
               </label>
-              <span class="field-hint">
-                chapter folders are zipped into .cbz and deleted from the optimized folder
-              </span>
+              <span class="field-hint">{{ t('scanner.chapters.hint') }}</span>
+            </div>
+
+            <div class="flex flex-col sm:flex-row sm:items-center gap-2">
+              <label for="scanner-metadata-target" class="sm:w-28 shrink-0 text-sm text-zinc-400">
+                {{ t('settings.metadata.targetLabel') }}
+              </label>
+              <select
+                id="scanner-metadata-target"
+                class="sm:w-64 shrink-0"
+                :value="draftSettings.metadataTarget"
+                @change="handleMetadataTargetChange"
+              >
+                <option
+                  v-for="option in metadataTargetOptions"
+                  :key="option.value"
+                  :value="option.value"
+                  class="custom-option"
+                >
+                  {{ t(option.labelKey) }}
+                </option>
+              </select>
             </div>
           </template>
 
@@ -414,21 +1001,70 @@ onMounted(async () => {
               :disabled="isSavingSettings || !draftSettings"
               @click="handleSaveSettings"
             >
-              {{ isSavingSettings ? 'Saving...' : 'Save settings' }}
+              {{ isSavingSettings ? t('scanner.savingSettings') : t('scanner.saveSettings') }}
             </button>
           </div>
         </div>
       </details>
 
       <!-- Tool buttons -->
-      <div class="flex flex-wrap gap-2">
+      <div class="flex flex-wrap items-center gap-2">
+        <div
+          ref="extractMenuRef"
+          class="relative inline-flex items-center"
+          @keydown.escape="showExtractMenu = false"
+        >
+          <button
+            type="button"
+            class="btn btn-sm btn-extract rounded-r-none border-r-0"
+            @click="handleOpenExtractModal('inbox')"
+            :disabled="runningOperation !== null"
+          >
+            {{ runningOperation === 'extract' ? t('scanner.extracting') : t('scanner.extract', { count: extractCount }) }}
+          </button>
+          <button
+            type="button"
+            class="btn btn-sm btn-extract rounded-l-none px-2"
+            aria-haspopup="menu"
+            :aria-label="t('scanner.extractMenuLabel')"
+            :aria-expanded="showExtractMenu"
+            :disabled="runningOperation !== null"
+            @click="showExtractMenu = !showExtractMenu"
+          >
+            ▾
+          </button>
+          <div
+            v-if="showExtractMenu"
+            data-testid="extract-menu"
+            class="dropdown-menu absolute left-0 top-full z-30 mt-1 flex min-w-52 flex-col gap-0.5"
+            role="menu"
+          >
+            <button
+              type="button"
+              class="dropdown-item"
+              role="menuitem"
+              @click="handleOpenExtractModal('inbox')"
+            >
+              {{ t('scanner.extractInbox') }}
+            </button>
+            <button
+              type="button"
+              class="dropdown-item"
+              role="menuitem"
+              @click="handleOpenExtractFolder"
+            >
+              {{ t('scanner.extractFolder') }}
+            </button>
+          </div>
+        </div>
+
         <button
           type="button"
           class="btn btn-sm btn-organize"
-          @click="handleOrganize"
+          @click="handleOpenOrganizePreview"
           :disabled="runningOperation !== null"
         >
-          {{ runningOperation === 'organize' ? 'Organizing...' : `Organize (${organizerCount})` }}
+          {{ runningOperation === 'organize' ? t('scanner.organizing') : t('scanner.organize', { count: organizerCount }) }}
         </button>
         <button
           type="button"
@@ -436,15 +1072,43 @@ onMounted(async () => {
           @click="handleOptimize"
           :disabled="runningOperation !== null"
         >
-          {{ runningOperation === 'optimize' ? 'Optimizing...' : `Optimize Images (${optimizedCount}/${optimizeTotal})` }}
+          {{ runningOperation === 'optimize' ? t('scanner.optimizing') : t('scanner.optimize', { done: optimizedCount, total: optimizeTotal }) }}
+        </button>
+        <button
+          type="button"
+          class="btn btn-sm btn-secondary"
+          data-testid="open-simulator-btn"
+          @click="showSimulator = true"
+          :disabled="runningOperation !== null"
+        >
+          {{ t('scanner.simulateSavings') }}
+        </button>
+        <button
+          type="button"
+          class="btn btn-sm"
+          data-testid="open-queue-btn"
+          @click="showBatchQueue = true"
+        >
+          {{ t('scanner.batchQueue', { count: activeOrPendingCount }) }}
         </button>
       </div>
 
       <!-- Progress bar -->
       <div v-if="runningOperation" class="panel-inset">
-        <div class="flex justify-between text-sm mb-1">
+        <div class="flex items-center justify-between gap-2 text-sm mb-1">
           <span class="text-zinc-300">{{ progressMessage }}</span>
-          <span class="font-mono text-zinc-400" v-if="progressTotal > 0">{{ progressCurrent }}/{{ progressTotal }}</span>
+          <div class="flex items-center gap-2 shrink-0">
+            <span class="font-mono text-zinc-400" v-if="progressTotal > 0">{{ progressCurrent }}/{{ progressTotal }}</span>
+            <button
+              v-if="runningOperation === 'optimize'"
+              type="button"
+              class="btn btn-sm btn-danger"
+              :disabled="isCancelling"
+              @click="handleCancelOptimize"
+            >
+              {{ isCancelling ? t('scanner.cancelling') : t('scanner.cancel') }}
+            </button>
+          </div>
         </div>
         <div class="progress-track" v-if="progressTotal > 0">
           <div
@@ -461,45 +1125,129 @@ onMounted(async () => {
 
       <!-- Loading -->
       <div v-if="isScanning" class="py-8 text-center">
-        <p class="text-zinc-400">Scanning directory...</p>
+        <p class="text-zinc-400">{{ t('scanner.scanningDir') }}</p>
       </div>
 
-      <!-- Doujinshi list -->
+      <!-- Series list -->
       <div v-else-if="rootPath" class="flex flex-col gap-2">
         <p class="text-sm text-zinc-400">
-          Directory: <span class="font-mono break-all text-zinc-300">{{ rootPath }}</span>
+          {{ t('scanner.directoryLabel') }} <span class="font-mono break-all text-zinc-300">{{ rootPath }}</span>
         </p>
-        <div class="mb-2 flex items-center gap-2 font-mono text-sm text-zinc-400">
-          <span>{{ doujinshiList.length }} doujinshi found</span>
-          <span class="text-zinc-700">|</span>
-          <span>
-            XML: <span class="font-mono text-emerald-400">{{ xmlCount }}</span>/<span class="font-mono text-zinc-400">{{ doujinshiList.length }}</span>
-          </span>
+
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div class="flex items-center gap-2 font-mono text-sm text-zinc-400">
+            <span>{{ t('scanner.seriesFound', { count: seriesList.length }) }}</span>
+            <template v-if="hasActiveFilter">
+              <span class="text-zinc-700">|</span>
+              <span>{{ t('scanner.showingOf', { shown: filteredSeries.length, total: seriesList.length }) }}</span>
+            </template>
+            <span class="text-zinc-700">|</span>
+            <span>
+              XML: <span class="font-mono text-emerald-400">{{ xmlCount }}</span>/<span class="font-mono text-zinc-400">{{ seriesList.length }}</span>
+            </span>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-1.5">
+            <button
+              v-for="filter in quickFilters"
+              :key="filter.key"
+              type="button"
+              class="filter-pill"
+              :class="{ 'filter-pill-active': activeFilter === filter.key }"
+              @click="activeFilter = filter.key"
+            >
+              {{ filter.label }} ({{ filter.count }})
+            </button>
+            <button
+              type="button"
+              class="filter-pill"
+              :class="{ 'filter-pill-active': batchMode }"
+              @click="toggleBatchMode"
+            >
+              {{ batchMode ? t('scanner.batch.exit') : t('scanner.batch.toggle') }}
+            </button>
+          </div>
         </div>
 
         <div
-          v-for="doujinshi in doujinshiList"
-          :key="doujinshi.path"
-          class="row-card row-card-interactive flex items-center justify-between"
-          @click="handleSelectDoujinshi(doujinshi)"
+          v-if="batchMode"
+          class="panel-inset flex flex-wrap items-center justify-between gap-2"
         >
-          <div class="flex flex-col gap-1">
-            <span class="font-semibold text-zinc-100">{{ doujinshi.name }}</span>
-            <div class="flex flex-wrap items-center gap-4 font-mono text-xs text-zinc-500">
-              <span>{{ doujinshi.chapters.length }} chapter(s)</span>
-              <span>{{ doujinshi.totalPages }} page(s)</span>
-              <span v-if="doujinshi.hasExistingXml" class="badge badge-ok">✓ XML</span>
-              <span v-else class="badge badge-warn">✗ No XML</span>
-              <span v-if="doujinshi.coverPath" class="badge badge-ok">✓ Cover</span>
-              <span v-else class="badge badge-warn">✗ No Cover</span>
+          <div class="flex flex-wrap items-center gap-2 text-xs text-zinc-300">
+            <span class="font-mono font-semibold text-accent-soft">
+              {{ t('scanner.batch.selectedCount', { count: selectedPaths.length }) }}
+            </span>
+            <button type="button" class="btn btn-sm" @click="selectAllVisible">
+              {{ t('scanner.batch.selectAll') }}
+            </button>
+            <button
+              type="button"
+              class="btn btn-sm"
+              :disabled="selectedPaths.length === 0"
+              @click="clearBatchSelection"
+            >
+              {{ t('scanner.batch.clear') }}
+            </button>
+          </div>
+          <button
+            type="button"
+            class="btn btn-sm btn-primary"
+            :disabled="selectedPaths.length === 0"
+            @click="showBatchModal = true"
+          >
+            {{ t('scanner.batch.editBtn', { count: selectedPaths.length }) }}
+          </button>
+        </div>
+
+        <input
+          ref="searchInputRef"
+          type="search"
+          v-model="searchQuery"
+          :placeholder="t('scanner.searchPlaceholder')"
+          :aria-label="t('scanner.searchPlaceholder')"
+        >
+
+        <div v-if="filteredSeries.length === 0 && seriesList.length > 0" class="panel-inset py-6 text-center">
+          <p class="text-sm text-zinc-400 mb-3">{{ t('scanner.noFilterMatches') }}</p>
+          <button type="button" class="btn btn-sm" @click="clearFilters">
+            {{ t('scanner.clearFilters') }}
+          </button>
+        </div>
+
+        <button
+          v-for="series in filteredSeries"
+          :key="series.path"
+          type="button"
+          class="row-card row-card-interactive w-full text-left flex items-center justify-between gap-3"
+          @click="handleSelectSeries(series)"
+        >
+          <div class="flex items-center gap-3 min-w-0 flex-1">
+            <input
+              v-if="batchMode"
+              type="checkbox"
+              class="shrink-0 pointer-events-none"
+              :checked="selectedPaths.includes(series.path)"
+              tabindex="-1"
+              aria-hidden="true"
+            >
+            <div class="flex flex-col gap-1 min-w-0 flex-1">
+              <span class="font-semibold text-zinc-100 truncate">{{ series.name }}</span>
+              <div class="flex flex-wrap items-center gap-4 font-mono text-xs text-zinc-500">
+                <span>{{ t('scanner.chaptersCount', { count: series.chapters.length }) }}</span>
+                <span>{{ t('scanner.pagesCount', { count: series.totalPages }) }}</span>
+                <span v-if="series.hasExistingXml" class="badge badge-ok">{{ t('scanner.badge.xmlOk') }}</span>
+                <span v-else class="badge badge-warn">{{ t('scanner.badge.noXml') }}</span>
+                <span v-if="series.coverPath" class="badge badge-ok">{{ t('scanner.badge.coverOk') }}</span>
+                <span v-else class="badge badge-warn">{{ t('scanner.badge.noCover') }}</span>
+              </div>
             </div>
           </div>
-        </div>
+        </button>
       </div>
 
       <!-- Empty state -->
       <div v-else class="py-8 text-center">
-        <p class="text-zinc-400">Select a directory to get started.</p>
+        <p class="text-zinc-400">{{ t('scanner.emptyState') }}</p>
       </div>
     </div>
   </section>
@@ -512,7 +1260,52 @@ onMounted(async () => {
     :confirm-text="options.confirmText"
     :show-cancel="options.showCancel"
     :cancel-text="options.cancelText"
+    :support-note="options.supportNote"
+    :support-actions="options.supportActions"
     @confirm="handleConfirm"
     @cancel="handleCancel"
+  />
+
+  <ExtractModal
+    v-if="showExtractModal"
+    :inbox-path="savedSettings?.organizerPath ?? draftSettings?.organizerPath ?? ''"
+    :initial-mode="extractInitialMode"
+    :initial-custom-path="extractCustomPath"
+    @close="showExtractModal = false"
+    @confirm="handleConfirmExtract"
+  />
+
+  <OrganizeDryRunModal
+    v-if="showOrganizePreview"
+    :preview="organizePreview"
+    :loading="organizePreviewLoading"
+    :error="organizePreviewError"
+    :unextracted-archive-count="extractCount"
+    @close="showOrganizePreview = false"
+    @confirm="handleConfirmOrganize"
+    @open-extract="showOrganizePreview = false; handleOpenExtractModal('inbox')"
+  />
+
+  <BatchMetadataModal
+    v-if="showBatchModal"
+    :selected-series="selectedSeriesList"
+    :metadata-target="savedSettings?.metadataTarget ?? draftSettings?.metadataTarget ?? 'mihon'"
+    @close="showBatchModal = false"
+    @applied="handleBatchApplied"
+  />
+
+  <SavingsSimulatorModal
+    v-if="showSimulator"
+    :series-list="seriesList"
+    :settings="draftSettings ?? savedSettings"
+    :policy-summary="policySummary || formatPolicyDescription(draftSettings ?? savedSettings!)"
+    @close="showSimulator = false"
+    @select-codec="handleSelectSimulatedCodec"
+  />
+
+  <BatchQueueModal
+    v-if="showBatchQueue"
+    @close="showBatchQueue = false"
+    @completed="refreshAll"
   />
 </template>

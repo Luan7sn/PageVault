@@ -15,7 +15,7 @@ use rayon::prelude::*;
 use rgb::FromSlice;
 use tauri::{AppHandle, Manager};
 
-use crate::archive::{compact_chapters, compaction_summary, Compaction};
+use crate::archive::{compact_chapters_with_metadata, compaction_summary, Compaction};
 use crate::commands::{emit_progress, emit_progress_done};
 use crate::fs_utils::{
     create_folder, directory_entries, folder_name, format_duration, has_any_extension,
@@ -254,7 +254,7 @@ pub(crate) fn optimize(app: AppHandle, cancel: Arc<AtomicBool>) -> Result<String
     let total_folders = entries.len();
 
     if total_folders == 0 {
-        return Err("No doujinshi found in the library folder.".to_string());
+        return Err("No series found in the library folder.".to_string());
     }
 
     let already_optimized = current_optimized_folders(&settings, &options)?;
@@ -298,7 +298,7 @@ pub(crate) fn optimize(app: AppHandle, cancel: Arc<AtomicBool>) -> Result<String
 
     if cancel.load(Ordering::Relaxed) {
         let summary = format!(
-            "Optimization cancelled after {}: 0 doujinshi completed. Progress was saved and can be resumed.",
+            "Optimization cancelled after {}: 0 series completed. Progress was saved and can be resumed.",
             format_duration(started.elapsed())
         );
         emit_progress_done(&app, OPTIMIZE_EVENT, 0, 0, &summary);
@@ -320,13 +320,13 @@ pub(crate) fn optimize(app: AppHandle, cancel: Arc<AtomicBool>) -> Result<String
         // The pages were already converted by an earlier run, but its chapters
         // may still be folders: packing is idempotent, so it runs whenever the
         // settings ask for it.
-        let compaction = pack_when_requested(&app, &optimized_path, &options, 0, 0);
+        let compaction = pack_when_requested(&app, &optimized_path, &options, settings.metadata_target, 0, 0);
 
         discard_done_log(&optimized_path);
         write_policy(&optimized_path, &options);
 
         let summary = format!(
-            "Nothing to do: the {} doujinshi in the library are already optimized{}.",
+            "Nothing to do: the {} series in the library are already optimized{}.",
             skipped_folders,
             compaction_summary(&compaction)
         );
@@ -415,7 +415,7 @@ pub(crate) fn optimize(app: AppHandle, cancel: Arc<AtomicBool>) -> Result<String
         }
 
         let mut summary = format!(
-            "Optimization cancelled after {}: {} doujinshi completed ({} image(s) converted to {}",
+            "Optimization cancelled after {}: {} series completed ({} image(s) converted to {}",
             format_duration(started.elapsed()),
             stats.completed_folders,
             stats.converted,
@@ -447,7 +447,14 @@ pub(crate) fn optimize(app: AppHandle, cancel: Arc<AtomicBool>) -> Result<String
 
     // The chapters are packed after every page was converted, exactly like the
     // script compacted them before printing the total time.
-    let compaction = pack_when_requested(&app, &optimized_path, &options, task_total, task_total);
+    let compaction = pack_when_requested(
+        &app,
+        &optimized_path,
+        &options,
+        settings.metadata_target,
+        task_total,
+        task_total,
+    );
 
     // Every doujinshi is written and packed, so the resume log has nothing left to
     // say: the policy marker written below is what the next run reads.
@@ -458,7 +465,7 @@ pub(crate) fn optimize(app: AppHandle, cancel: Arc<AtomicBool>) -> Result<String
     write_policy(&optimized_path, &options);
 
     let mut summary = format!(
-        "Done! {} doujinshi optimized: {} image(s) converted to {}{}",
+        "Done! {} series optimized: {} image(s) converted to {}{}",
         optimized_folders,
         stats.converted,
         options.output_format.display_name(),
@@ -484,7 +491,7 @@ pub(crate) fn optimize(app: AppHandle, cancel: Arc<AtomicBool>) -> Result<String
     }
 
     if skipped_folders > 0 {
-        summary.push_str(&format!(" ({} doujinshi already optimized)", skipped_folders));
+        summary.push_str(&format!(" ({} series already optimized)", skipped_folders));
     }
 
     summary.push_str(&format!(" in {}.", format_duration(started.elapsed())));
@@ -641,17 +648,28 @@ pub(crate) fn open_image(source: &Path) -> image::ImageResult<image::DynamicImag
         .decode()
 }
 
+fn within_max_width(width: u32, max_width: u32) -> bool {
+    max_width == 0 || width <= max_width
+}
+
+fn needs_resize(width: u32, max_width: u32) -> bool {
+    max_width > 0 && width > max_width
+}
+
 /// True when a parsed WebP header represents a page that should be kept intact
 /// without re-encoding (animated or lossy within `options.max_width`).
 fn keeps_webp_features(features: &webp::BitstreamFeatures, options: &OptimizeOptions) -> bool {
     if features.has_animation() {
         return true;
     }
+    if options.grayscale {
+        return false;
+    }
 
     // A lossless bitstream is a first generation for the lossy encoder, so it is
     // always worth converting.
     !matches!(features.format(), Some(webp::BitstreamFormat::Lossless))
-        && features.width() <= options.max_width
+        && within_max_width(features.width(), options.max_width)
 }
 
 /// Decodes a WebP held in memory, which is how every `.webp` page is decoded: the
@@ -885,7 +903,9 @@ pub(crate) fn process_file(
 
         if let Some(info) = header {
             if info.animated
-                || (options.output_format == OutputFormat::Avif && info.width <= options.max_width)
+                || (!options.grayscale
+                    && options.output_format == OutputFormat::Avif
+                    && within_max_width(info.width, options.max_width))
             {
                 return keep_source(source, destination_folder, ProcessingOutcome::Kept, ensure_dir);
             }
@@ -893,7 +913,9 @@ pub(crate) fn process_file(
     } else if is_jxl {
         if let Some(info) = inspect_jxl_file(source) {
             if info.animated
-                || (options.output_format == OutputFormat::Jxl && info.width <= options.max_width)
+                || (!options.grayscale
+                    && options.output_format == OutputFormat::Jxl
+                    && within_max_width(info.width, options.max_width))
             {
                 return keep_source(source, destination_folder, ProcessingOutcome::Kept, ensure_dir);
             }
@@ -907,14 +929,14 @@ pub(crate) fn process_file(
     let destination = encoded_destination(source, destination_folder, options.output_format);
     let same_target_ext = has_extension(source, options.output_format.extension());
 
-    // Fast lossless JPEG -> JXL transcode when no downscale is required.
+    // Fast lossless JPEG -> JXL transcode when no downscale or grayscale is required.
     if let EncoderContext::Jxl { cjxl_path } = encoder {
-        if is_jpeg && options.jxl_lossless_jpeg {
+        if !options.grayscale && is_jpeg && options.jxl_lossless_jpeg {
             if let Ok(reader) = image::ImageReader::open(source) {
                 if let Ok(guessed) = reader.with_guessed_format() {
                     if guessed.format() == Some(image::ImageFormat::Jpeg) {
                         if let Ok((width, _)) = guessed.into_dimensions() {
-                            if width <= options.max_width {
+                            if within_max_width(width, options.max_width) {
                                 let encoded = encode_jxl_lossless_jpeg(
                                     cjxl_path,
                                     source,
@@ -985,13 +1007,17 @@ pub(crate) fn process_file(
     // The width is the dimension the reader scales to the screen (fit width), so
     // it is the one that must not be given away: a narrower page is enlarged on
     // the phone, a wider one is only ever seen at 1:1.
-    let mut prepared = if image.width() > options.max_width {
+    let mut prepared = if needs_resize(image.width(), options.max_width) {
         resize_page(&image, options.max_width, resizer)?
     } else {
         flatten(image)
     };
     prepared = strip_opaque_alpha(prepared);
-    clean_bw_chroma_noise(&mut prepared);
+    if options.grayscale {
+        to_grayscale_8bit(&mut prepared);
+    } else {
+        clean_bw_chroma_noise(&mut prepared);
+    }
 
     let encoded: Vec<u8> = match encoder {
         EncoderContext::Webp(config) => encode_webp(&prepared, config)
@@ -1010,7 +1036,7 @@ pub(crate) fn process_file(
         .map_err(|e| format!("failed to encode '{}' as JPEG XL: {}", source.display(), e))?,
     };
 
-    if is_size_guarded(source) {
+    if !options.grayscale && is_size_guarded(source) {
         let source_size = webp_bytes
             .as_ref()
             .or(avif_bytes.as_ref())
@@ -1069,6 +1095,7 @@ fn pack_when_requested(
     app: &AppHandle,
     optimized_path: &Path,
     options: &OptimizeOptions,
+    metadata_target: settings::MetadataTarget,
     done: usize,
     total: usize,
 ) -> Compaction {
@@ -1084,7 +1111,7 @@ fn pack_when_requested(
         "Packing the chapters into .cbz...",
     );
 
-    compact_chapters(optimized_path)
+    compact_chapters_with_metadata(optimized_path, metadata_target)
 }
 
 /// Encoder settings of a run, taken from the stored policy.
@@ -1150,6 +1177,23 @@ pub(crate) fn strip_opaque_alpha(mut input: EncoderInput) -> EncoderInput {
     input.data.truncate(write);
     input.alpha = false;
     input
+}
+
+/// Converts an 8-bit RGB or RGBA buffer in-place to BT.601 8-bit grayscale
+/// (`R = G = B = luma`), preserving any alpha channel.
+pub(crate) fn to_grayscale_8bit(input: &mut EncoderInput) {
+    if input.data.is_empty() {
+        return;
+    }
+
+    let stride = if input.alpha { 4 } else { 3 };
+    for px in input.data.chunks_exact_mut(stride) {
+        let y = ((77 * u32::from(px[0]) + 150 * u32::from(px[1]) + 29 * u32::from(px[2]) + 128)
+            >> 8) as u8;
+        px[0] = y;
+        px[1] = y;
+        px[2] = y;
+    }
 }
 
 /// Conservatively normalizes achromatic B&W pages with minor RGB scanner noise to
@@ -1490,7 +1534,7 @@ fn encode_avif_via_avifenc(
         "-j".to_string(),
         "1".to_string(),
         "-d".to_string(),
-        "10".to_string(),
+        if options.grayscale { "8" } else { "10" }.to_string(),
     ];
 
     if options.avif_quality >= 100.0 {
@@ -1554,7 +1598,7 @@ impl TempFileGuard {
         static NEXT_ID: AtomicU64 = AtomicU64::new(0);
         let id = NEXT_ID.fetch_add(1, Ordering::Relaxed);
         let path = std::env::temp_dir().join(format!(
-            "mihon_opt_{}_{}_{}.{}",
+            "pagevault_opt_{}_{}_{}.{}",
             std::process::id(),
             tag,
             id,
@@ -1686,7 +1730,7 @@ fn resolve_sidecar_path(
 }
 
 pub(crate) fn resolve_verified_cjxl_path(app: Option<&AppHandle>) -> Result<PathBuf, String> {
-    let path = resolve_sidecar_path(app, "MIHON_CJXL", cjxl_binary_names())
+    let path = resolve_sidecar_path(app, "PAGEVAULT_CJXL", cjxl_binary_names())
         .filter(|p| verify_cjxl(p));
     path.ok_or_else(|| {
         "JPEG XL encoder (cjxl) was not found or could not run. Make sure the cjxl sidecar binary is present in src-tauri/binaries/ (or install cjxl on PATH) and try again.".to_string()
@@ -1694,7 +1738,7 @@ pub(crate) fn resolve_verified_cjxl_path(app: Option<&AppHandle>) -> Result<Path
 }
 
 pub(crate) fn resolve_verified_avifenc_path(app: Option<&AppHandle>) -> Result<PathBuf, String> {
-    let path = resolve_sidecar_path(app, "MIHON_AVIFENC", avifenc_binary_names())
+    let path = resolve_sidecar_path(app, "PAGEVAULT_AVIFENC", avifenc_binary_names())
         .filter(|p| verify_avifenc(p));
     path.ok_or_else(|| {
         "AVIF encoder (avifenc) was not found or could not run. Make sure the avifenc sidecar binary is present in src-tauri/binaries/ (or install avifenc on PATH) and try again.".to_string()
@@ -1849,6 +1893,7 @@ pub(crate) mod test_helpers {
             jxl_quality: settings::DEFAULT_JXL_QUALITY,
             jxl_effort: settings::DEFAULT_JXL_EFFORT,
             jxl_lossless_jpeg: settings::DEFAULT_JXL_LOSSLESS_JPEG,
+            grayscale: settings::DEFAULT_GRAYSCALE,
             compact_cbz: settings::DEFAULT_COMPACT_CBZ,
         }
     }
@@ -2666,5 +2711,116 @@ mod tests {
     #[test]
     fn verify_avifenc_returns_false_for_missing_binary() {
         assert!(!verify_avifenc(Path::new("nonexistent-avifenc-binary-12345.exe")));
+    }
+
+    #[test]
+    fn to_grayscale_8bit_converts_rgb_and_rgba_to_luma() {
+        let mut rgb = EncoderInput {
+            data: vec![255, 0, 0, 0, 255, 0],
+            width: 2,
+            height: 1,
+            alpha: false,
+        };
+        to_grayscale_8bit(&mut rgb);
+        assert!(is_grayscale_rgb(&rgb.data));
+        assert_ne!(rgb.data[0], rgb.data[3]);
+
+        let mut rgba = EncoderInput {
+            data: vec![255, 0, 0, 128],
+            width: 1,
+            height: 1,
+            alpha: true,
+        };
+        to_grayscale_8bit(&mut rgba);
+        assert_eq!(rgba.data[0], rgba.data[1]);
+        assert_eq!(rgba.data[1], rgba.data[2]);
+        assert_eq!(rgba.data[3], 128);
+    }
+
+    #[test]
+    fn process_file_with_grayscale_converts_color_png_and_color_webp_to_grayscale() {
+        let source = fixture("grayscale-conversion");
+        let destination = source.parent().unwrap().join("optimized");
+        let mut resizer = fir::Resizer::new();
+
+        // Colorful RGB PNG
+        let mut img = image::RgbImage::new(64, 64);
+        for (x, y, px) in img.enumerate_pixels_mut() {
+            *px = image::Rgb([(x * 4) as u8, (y * 4) as u8, 180]);
+        }
+        let png_path = source.join("color.png");
+        image::DynamicImage::ImageRgb8(img).save(&png_path).unwrap();
+
+        // Colorful lossy WebP within max_width
+        let color_webp = encode_webp(
+            &flatten(image::DynamicImage::ImageRgb8(image::RgbImage::from_pixel(
+                64,
+                64,
+                image::Rgb([220, 40, 90]),
+            ))),
+            &webp_config(&options()).unwrap(),
+        )
+        .unwrap();
+        let webp_path = source.join("color.webp");
+        fs::write(&webp_path, &*color_webp).unwrap();
+
+        let opts = OptimizeOptions {
+            grayscale: true,
+            ..options()
+        };
+        let encoder = build_encoder_context(None, &opts).unwrap();
+
+        assert_eq!(
+            process_file(&png_path, &destination, &opts, &encoder, &mut resizer, true).unwrap(),
+            ProcessingOutcome::Converted
+        );
+        assert_eq!(
+            process_file(&webp_path, &destination, &opts, &encoder, &mut resizer, true).unwrap(),
+            ProcessingOutcome::Converted
+        );
+
+        let decoded_png = open_image(&destination.join("color.webp")).unwrap().into_rgb8();
+        assert!(decoded_png.pixels().all(|p| {
+            let max_c = p[0].max(p[1]).max(p[2]);
+            let min_c = p[0].min(p[1]).min(p[2]);
+            max_c - min_c <= 4
+        }));
+
+        let decoded_webp = open_image(&destination.join("color.webp")).unwrap().into_rgb8();
+        assert!(decoded_webp.pixels().all(|p| {
+            let max_c = p[0].max(p[1]).max(p[2]);
+            let min_c = p[0].min(p[1]).min(p[2]);
+            max_c - min_c <= 4
+        }));
+    }
+
+    #[test]
+    fn process_file_with_max_width_zero_keeps_original_dimensions() {
+        let source = fixture("original-width");
+        let destination = source.parent().unwrap().join("optimized");
+        let mut resizer = fir::Resizer::new();
+
+        let png_path = source.join("wide.png");
+        image::DynamicImage::ImageRgb8(image::RgbImage::from_pixel(
+            2400,
+            120,
+            image::Rgb([100, 140, 180]),
+        ))
+        .save(&png_path)
+        .unwrap();
+
+        let opts = OptimizeOptions {
+            max_width: settings::ORIGINAL_MAX_WIDTH,
+            ..options()
+        };
+        let encoder = build_encoder_context(None, &opts).unwrap();
+
+        assert_eq!(
+            process_file(&png_path, &destination, &opts, &encoder, &mut resizer, true).unwrap(),
+            ProcessingOutcome::Converted
+        );
+
+        let decoded = open_image(&destination.join("wide.webp")).unwrap();
+        assert_eq!((decoded.width(), decoded.height()), (2400, 120));
     }
 }

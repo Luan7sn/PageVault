@@ -1,7 +1,7 @@
 @import 'tailwindcss';
 
 /* ------------------------------------------------------------------------- *
- *  Mihon Manager — design tokens
+ *  PageVault — design tokens
  *
  *  Dark interface: near-black canvas, translucent panels, thin borders, a
  *  single purple accent and short transitions. Every colour lives here so the
@@ -26,6 +26,42 @@
   :root {
     /* Native widgets (scrollbars, select popups, checkboxes) follow the theme. */
     color-scheme: dark;
+  }
+
+  :root[data-theme='light'] {
+    color-scheme: light;
+    --color-zinc-950: #f8fafc;
+    --color-zinc-900: #ffffff;
+    --color-zinc-800: #e2e8f0;
+    --color-zinc-700: #cbd5e1;
+    --color-zinc-600: #94a3b8;
+    --color-zinc-500: #64748b;
+    --color-zinc-400: #475569;
+    --color-zinc-300: #334155;
+    --color-zinc-200: #1e293b;
+    --color-zinc-100: #0f172a;
+    --color-zinc-50: #020617;
+    --color-accent: #7e22ce;
+    --color-accent-soft: #6b21a8;
+    --color-accent-deep: #581c87;
+    --color-purple-400: #7e22ce;
+    --color-purple-300: #6b21a8;
+    --color-emerald-400: #047857;
+    --color-emerald-300: #065f46;
+    --color-sky-400: #0369a1;
+    --color-sky-300: #075985;
+    --color-amber-400: #b45309;
+    --color-amber-300: #92400e;
+    --color-red-400: #b91c1c;
+    --color-red-300: #991b1b;
+  }
+
+  :root[data-theme='light'] .panel {
+    box-shadow: 0 1px 3px 0 rgb(15 23 42 / 0.06), 0 1px 2px -1px rgb(15 23 42 / 0.04);
+  }
+
+  :root[data-theme='light'] ::-webkit-scrollbar-thumb {
+    background-color: color-mix(in oklab, var(--color-zinc-600) 55%, transparent);
   }
 
   ::selection {
@@ -70,13 +106,16 @@
     @apply rounded-control border border-zinc-800/60 bg-zinc-950/60 p-3;
   }
 
-  /* One list entry (a doujinshi). */
+  /* One list entry (a series). */
   .row-card {
     @apply rounded-control border border-zinc-800/60 bg-zinc-950/40 px-4 py-3 transition-colors;
+    content-visibility: auto;
+    contain-intrinsic-size: auto 66px;
   }
 
   .row-card-interactive {
-    @apply cursor-pointer hover:border-zinc-700/80 hover:bg-zinc-900/60;
+    @apply cursor-pointer hover:border-zinc-700/80 hover:bg-zinc-900/60 focus:outline-hidden
+      focus-visible:ring-2 focus-visible:ring-accent/40 focus-visible:ring-offset-2 focus-visible:ring-offset-zinc-950;
   }
 
   .section-title {
@@ -101,10 +140,6 @@
 
   .form-section + .form-section {
     @apply border-t border-zinc-800/60 pt-5;
-  }
-
-  .form-section-title {
-    @apply text-xs font-semibold tracking-wider text-zinc-500 uppercase;
   }
 
   /* ----------------------------------------------------------------------- *
@@ -136,9 +171,7 @@
       @apply ring-2 ring-accent/40 ring-offset-2 ring-offset-zinc-950;
     }
   }
-}
 
-@layer components {
   .btn-primary.btn-primary {
     @apply border-accent/60 bg-accent/90 text-purple-50;
 
@@ -178,6 +211,19 @@
     @apply border-accent/60 bg-accent/10 text-accent-soft;
   }
 
+  /* Extractor: the amber tint of the pre-organize extract action. */
+  .btn-extract.btn-extract {
+    @apply border-amber-500/30 bg-amber-500/10 text-amber-300;
+
+    & svg {
+      @apply text-amber-400/80;
+    }
+  }
+
+  .btn-extract.btn-extract:not(:disabled):hover {
+    @apply border-amber-400/40 bg-amber-500/20 text-amber-200;
+  }
+
   /* Organizer: the sky tint of the organize action. */
   .btn-organize.btn-organize {
     @apply border-sky-500/30 bg-sky-500/10 text-sky-300;
@@ -202,6 +248,25 @@
 
   .btn-optimize.btn-optimize:not(:disabled):hover {
     @apply border-emerald-400/40 bg-emerald-500/20 text-emerald-200;
+  }
+
+  /* Cancel / destructive action inside toolbars. */
+  .btn-danger.btn-danger {
+    @apply border-red-500/30 bg-red-500/10 text-red-300;
+  }
+
+  .btn-danger.btn-danger:not(:disabled):hover {
+    @apply border-red-400/40 bg-red-500/20 text-red-200;
+  }
+
+  .filter-pill {
+    @apply rounded-control border border-zinc-800 bg-zinc-950/50 px-2.5 py-1 text-xs font-medium
+      text-zinc-400 transition-colors cursor-pointer hover:border-zinc-700 hover:text-zinc-200
+      focus:outline-hidden focus-visible:ring-2 focus-visible:ring-accent/40;
+  }
+
+  .filter-pill-active {
+    @apply border-accent/50 bg-accent/15 text-accent-soft hover:border-accent/60 hover:text-accent-soft;
   }
 
   /* Compact button, for the actions that live inside a row or a toolbar. */
@@ -296,6 +361,17 @@
   .modal-panel {
     @apply rounded-panel relative w-full max-w-md border border-zinc-800/80 bg-zinc-900/95 p-6
       text-zinc-300 shadow-2xl backdrop-blur-md;
+  }
+
+  /* Floating dropdown menus: opaque surface so underlying rows never bleed through. */
+  .dropdown-menu {
+    @apply rounded-control border border-zinc-700/80 bg-zinc-900 p-1 text-zinc-100 shadow-2xl;
+  }
+
+  .dropdown-item {
+    @apply flex w-full items-center justify-start rounded-control px-2.5 py-1.5 text-left text-xs font-medium
+      text-zinc-200 transition-colors cursor-pointer hover:bg-zinc-800 hover:text-zinc-50
+      focus:outline-hidden focus-visible:ring-2 focus-visible:ring-accent/40;
   }
 
   .modal-title-bar {

@@ -1,12 +1,32 @@
 <script setup lang="ts">
-import { onMounted, reactive, ref, watch } from 'vue'
+import { computed, onMounted, reactive, ref, watch } from 'vue'
+import { invoke } from '@tauri-apps/api/core'
 import type { TachiyomiEntry } from '../types/tachiyomi'
-import type { DoujinshiInfo } from '../types/doujinshi'
-import { readTextFile, writeTextFile } from '@tauri-apps/plugin-fs'
-import { requestMetadata, requestNiyaniyaMetadata } from '../services/api'
+import type { SeriesInfo } from '../types/series'
+import {
+  fetchMainstreamMetadataById,
+  fetchMainstreamMetadataByUrl,
+  searchMainstreamMetadata
+} from '../services/metadataProviders'
+import type {
+  MainstreamProviderId,
+  MainstreamSearchResult,
+  NormalizedSeriesMetadata
+} from '../utils/mainstreamMetadata'
+import {
+  fetchPluginMetadata,
+  mapPluginResponse,
+  matchPluginUrl,
+  type PluginUrlMatch
+} from '../utils/pluginMetadata'
+import { useI18n } from '../composables/useI18n'
 import { useModal } from '../composables/useModal'
+import { usePlugins } from '../composables/usePlugins'
+import { useSettings } from '../composables/useSettings'
 import { useTagFilter } from '../composables/useTagFilter'
+import type { MessageKey } from '../i18n/en'
 import ModalDialog from './ModalDialog.vue'
+import ViewTagsModal from './ViewTagsModal.vue'
 import FormRow from './FormRow.vue'
 import {
   COMIC_INFO_FILE_NAME,
@@ -18,11 +38,9 @@ import {
   splitList,
   validateComicInfoEntry
 } from '../utils/comicInfo'
-import { cleanEhentaiTitle, groupTagsByKind, mapCategoryToLanguage, parseEhentaiUrl } from '../utils/ehentai'
-import { cleanNiyaniyaTitle, groupNiyaniyaTags, isNiyaniyaUrl, parseNiyaniyaUrl } from '../utils/niyaniya'
 
 const props = defineProps<{
-  doujinshi?: DoujinshiInfo | null
+  series?: SeriesInfo | null
 }>()
 
 const emit = defineEmits<{
@@ -30,6 +48,9 @@ const emit = defineEmits<{
   (e: 'saved'): void
 }>()
 
+const { t } = useI18n()
+const { settings, loadSettings } = useSettings()
+const { enabledPlugins, activeTagRules } = usePlugins()
 const { unknownTags, filterTags, clearUnknown } = useTagFilter()
 const { isOpen, options, showModal, handleConfirm, handleCancel } = useModal()
 
@@ -37,41 +58,50 @@ const LAST_FILE_KEY = 'currentFile'
 
 const statusOptions = TACHIYOMI_STATUSES
 const originalFilePath = ref('')
-const doujinshiName = ref('')
+const seriesName = ref('')
 const lastFile = ref('')
 const secondaryLinks = ref('')
+const showViewTags = ref(false)
+
+const searchProvider = ref<MainstreamProviderId>('anilist')
+const searchQuery = ref('')
+const searchResults = ref<MainstreamSearchResult[]>([])
+const isSearching = ref(false)
+
+const isExtracting = ref(false)
+const isMerging = ref(false)
+const isSaving = ref(false)
+const isBusy = computed(
+  () => isExtracting.value || isMerging.value || isSaving.value || isSearching.value
+)
 
 /** Keys of `TachiyomiEntry` this form edits with a plain text control. */
 type TextKey = 'title' | 'artists' | 'groups' | 'parodies' | 'characters' | 'languages'
 
 interface TextField {
   id: string
-  label: string
+  labelKey: MessageKey
   key: TextKey
   /** Trims the value as it is typed, for the fields where a stray space matters. */
   trim?: boolean
 }
 
-/**
- * Rows drawn above the gallery links. The order is the one the metadata is
- * read in: what the entry is about first, then who made it.
- */
 const leadingFields: TextField[] = [
-  { id: 'title', label: 'Title', key: 'title', trim: true },
-  { id: 'artists', label: 'Artists', key: 'artists', trim: true },
-  { id: 'groups', label: 'Groups', key: 'groups', trim: true },
-  { id: 'parodies', label: 'Parodies', key: 'parodies', trim: true },
-  { id: 'characters', label: 'Characters', key: 'characters' }
+  { id: 'title', labelKey: 'form.field.title', key: 'title', trim: true },
+  { id: 'artists', labelKey: 'form.field.artists', key: 'artists', trim: true },
+  { id: 'groups', labelKey: 'form.field.groups', key: 'groups', trim: true },
+  { id: 'parodies', labelKey: 'form.field.parodies', key: 'parodies', trim: true },
+  { id: 'characters', labelKey: 'form.field.characters', key: 'characters' }
 ]
 
-/** Rows drawn under the tags area. */
 const trailingFields: TextField[] = [
-  { id: 'languages-input', label: 'Languages', key: 'languages' }
+  { id: 'languages-input', labelKey: 'form.field.languages', key: 'languages' }
 ]
 
 function createEmptyEntry(): TachiyomiEntry {
   return {
     title: '',
+    summary: '',
     artists: '',
     groups: '',
     parodies: 'original',
@@ -86,10 +116,6 @@ function createEmptyEntry(): TachiyomiEntry {
 
 const entry = reactive<TachiyomiEntry>(createEmptyEntry())
 
-/**
- * Binds a text field by hand instead of `v-model`, because the fields of one
- * list are not all trimmed the same way and the row markup is generated.
- */
 function bindText(key: TextKey, trim: boolean) {
   return {
     value: entry[key],
@@ -103,15 +129,13 @@ function bindText(key: TextKey, trim: boolean) {
 function resetEntry() {
   Object.assign(entry, createEmptyEntry())
   secondaryLinks.value = ''
+  searchResults.value = []
   clearUnknown()
 }
 
-/**
- * Restores the defaults of every field. Nothing is written to disk, so the
- * action is always safe; the page count is kept because it comes from the scan.
- */
 function handleClean() {
-  const totalPages = props.doujinshi?.totalPages
+  if (isBusy.value) return
+  const totalPages = props.series?.totalPages
   resetEntry()
   entry.pages = totalPages ? String(totalPages) : ''
 }
@@ -120,12 +144,8 @@ function currentTags(): string[] {
   return splitList(entry.tags)
 }
 
-/**
- * Runs the tag filter and keeps only the tags the reader understands. Returns
- * the tags that are neither valid, substituted nor known as invalid.
- */
 function applyTagFilter(): string[] {
-  const { kept, unknown } = filterTags(currentTags())
+  const { kept, unknown } = filterTags(currentTags(), activeTagRules.value)
   entry.tags = kept.join(', ')
   return unknown
 }
@@ -134,148 +154,179 @@ async function reportUnknownTags(unknown: string[]): Promise<void> {
   if (unknown.length === 0) return
 
   await showModal({
-    title: 'Unrecognized Tags',
-    message: `The following tags were not recognized:\n\n${unknown.join(', ')}\n\nCheck if they are valid and, if not, add them to src/assets/invalid_tags.txt.`
+    title: t('form.modal.unknownTagsTitle'),
+    message: t('form.modal.unknownTagsBody', { tags: unknown.join(', ') })
   })
-  clearUnknown()
+}
+
+function applyNormalizedMetadata(meta: NormalizedSeriesMetadata) {
+  if (meta.title) entry.title = meta.title
+  if (meta.summary) entry.summary = meta.summary
+  if (meta.artists.length > 0) entry.artists = meta.artists.join(', ')
+  if (meta.groups.length > 0) entry.groups = meta.groups.join(', ')
+  if (meta.parodies.length > 0) entry.parodies = meta.parodies.join(', ')
+  if (meta.characters.length > 0) entry.characters = meta.characters.join(', ')
+  if (meta.tags.length > 0) entry.tags = meta.tags.join(', ')
+  if (meta.languages.length > 0) entry.languages = meta.languages.join(', ')
+  if (meta.status && meta.status !== 'Unknown') entry.status = meta.status
+  if (meta.url) entry.url = meta.url
 }
 
 async function handleSubmit() {
+  if (isBusy.value) return
+
   await reportUnknownTags(applyTagFilter())
 
   const validationError = validateComicInfoEntry(entry)
   if (validationError) {
-    await showModal({ title: 'Invalid Data', message: validationError })
+    await showModal({ title: t('form.modal.invalidDataTitle'), message: validationError })
     return
   }
 
   const savePath = originalFilePath.value
-  if (!savePath) {
-    await showModal({ title: 'Error', message: 'No file path defined. Select a doujinshi first.' })
+  if (!savePath && !props.series) {
+    await showModal({ title: t('common.error'), message: t('form.modal.noSeriesSelected') })
     return
   }
 
+  isSaving.value = true
   try {
-    await writeTextFile(savePath, buildComicInfoXml(entry))
+    const xml = buildComicInfoXml(entry)
+    let savedMessage = t('form.modal.savedBody', { path: savePath })
+
+    if (props.series) {
+      const target = settings.value?.metadataTarget ?? 'mihon'
+      const result = await invoke<{
+        wroteSeriesXml: boolean
+        seriesXmlPath: string | null
+        updatedCbzCount: number
+        failedCbz: string[]
+      }>('write_series_metadata', {
+        seriesPath: props.series.path,
+        content: xml,
+        target
+      })
+
+      if (result.updatedCbzCount > 0) {
+        savedMessage = t('form.modal.savedWithCbz', {
+          xml: result.wroteSeriesXml ? (result.seriesXmlPath ?? savePath) : '—',
+          cbz: result.updatedCbzCount
+        })
+      } else {
+        savedMessage = t('form.modal.savedBody', {
+          path: result.seriesXmlPath ?? savePath
+        })
+      }
+    } else {
+      await invoke('write_comic_info', {
+        path: savePath,
+        content: xml
+      })
+    }
+
     localStorage.setItem(LAST_FILE_KEY, entry.title)
     lastFile.value = entry.title
-    await showModal({ title: 'Success', message: `File saved successfully at:\n${savePath}` })
+    await showModal({
+      title: t('common.success'),
+      message: savedMessage
+    })
     emit('saved')
     resetEntry()
   } catch (err) {
     console.error('Error saving the ComicInfo.xml file:', err)
-    await showModal({ title: 'Error', message: 'Error saving file. Check write permissions.' })
+    await showModal({ title: t('common.error'), message: t('form.modal.saveError') })
+  } finally {
+    isSaving.value = false
   }
 }
 
-/**
- * Reads the gallery the URL field points at: a niyaniya.moe link goes to its own
- * handler, anything else is treated as E-Hentai.
- */
+async function handleSearchMetadata() {
+  if (isBusy.value) return
+  const query = searchQuery.value.trim() || entry.title.trim() || seriesName.value.trim()
+  if (!query) return
+  searchQuery.value = query
+
+  isSearching.value = true
+  searchResults.value = []
+  try {
+    searchResults.value = await searchMainstreamMetadata(searchProvider.value, query)
+    if (searchResults.value.length === 0) {
+      await showModal({ title: t('form.search.label'), message: t('form.search.noResults') })
+    }
+  } catch (err) {
+    console.error('Error searching metadata:', err)
+    await showModal({ title: t('common.error'), message: t('form.search.error') })
+  } finally {
+    isSearching.value = false
+  }
+}
+
+async function handleApplySearchResult(item: MainstreamSearchResult) {
+  if (isBusy.value) return
+  isExtracting.value = true
+  try {
+    const details = await fetchMainstreamMetadataById(item.provider, item.id)
+    applyNormalizedMetadata(details)
+    await reportUnknownTags(applyTagFilter())
+    searchResults.value = []
+  } catch (err) {
+    console.error('Error fetching selected metadata:', err)
+    await showModal({ title: t('common.error'), message: t('form.modal.extractError') })
+  } finally {
+    isExtracting.value = false
+  }
+}
+
 async function handleLink() {
+  if (isBusy.value) return
+
   const url = entry.url.trim()
   if (!url) {
-    await showModal({ title: 'Error', message: 'Paste a gallery URL first.' })
+    await showModal({ title: t('common.error'), message: t('form.modal.pasteUrlFirst') })
     return
   }
 
-  if (isNiyaniyaUrl(url)) {
-    await handleNiyaniyaLink(url)
-    return
-  }
-
-  const target = parseEhentaiUrl(url)
-  if (!target) {
-    await showModal({ title: 'Error', message: 'Invalid E-Hentai URL.' })
-    return
-  }
-
+  isExtracting.value = true
   try {
-    const data = await requestMetadata(target.gid, target.token)
+    const mainstream = await fetchMainstreamMetadataByUrl(url)
+    if (mainstream) {
+      applyNormalizedMetadata(mainstream)
+      await reportUnknownTags(applyTagFilter())
+      return
+    }
 
-    // The translated title is preferred; the Japanese one is used when the
-    // gallery only carries a single title.
-    const title = cleanEhentaiTitle(data.title ?? '') || cleanEhentaiTitle(data.title_jpn ?? '')
-    if (title) entry.title = title
+    const pluginMatch = matchPluginUrl(url, enabledPlugins.value)
+    if (!pluginMatch) {
+      await showModal({ title: t('common.error'), message: t('form.modal.unsupportedUrl') })
+      return
+    }
 
-    const grouped = groupTagsByKind(data.tags ?? [])
+    const rawItems = await fetchPluginMetadata(
+      pluginMatch.plugin.manifest.id,
+      pluginMatch.provider.id,
+      [pluginMatch.captures]
+    )
+    const first = rawItems[0]
+    if (!first) {
+      throw new Error('Plugin returned empty metadata.')
+    }
 
-    if (grouped.artists.length > 0) entry.artists = grouped.artists.join(', ')
-    if (grouped.groups.length > 0) entry.groups = grouped.groups.join(', ')
-    if (grouped.parodies.length > 0) entry.parodies = grouped.parodies.join(', ')
-    if (grouped.characters.length > 0) entry.characters = grouped.characters.join(', ')
-    if (grouped.tags.length > 0) entry.tags = grouped.tags.join(', ')
-
-    if (data.category) entry.languages = mapCategoryToLanguage(data.category)
-  } catch (err) {
-    console.error('Error fetching the E-Hentai metadata:', err)
-    await showModal({ title: 'Error', message: 'Error fetching data from E-Hentai. Check the URL and your connection.' })
-  }
-}
-
-/**
- * Fills the form from a niyaniya.moe gallery. The page count never comes from the
- * gallery — it always comes from the scanned folder — and the tags go through the
- * same filter the Tags field uses, so only what the reader displays stays.
- */
-async function handleNiyaniyaLink(url: string) {
-  const target = parseNiyaniyaUrl(url)
-  if (!target) {
-    await showModal({ title: 'Error', message: 'Invalid niyaniya.moe URL.' })
-    return
-  }
-
-  try {
-    const data = await requestNiyaniyaMetadata(target.id, target.key)
-
-    const title = cleanNiyaniyaTitle(data.title ?? '')
-    if (title) entry.title = title
-
-    const grouped = groupNiyaniyaTags(data.tags ?? [])
-
-    if (grouped.artists.length > 0) entry.artists = grouped.artists.join(', ')
-    if (grouped.groups.length > 0) entry.groups = grouped.groups.join(', ')
-    if (grouped.parodies.length > 0) entry.parodies = grouped.parodies.join(', ')
-    if (grouped.characters.length > 0) entry.characters = grouped.characters.join(', ')
-    if (grouped.languages.length > 0) entry.languages = grouped.languages.join(', ')
-    if (grouped.tags.length > 0) entry.tags = grouped.tags.join(', ')
-
+    const mapped = mapPluginResponse(first, pluginMatch.provider, url)
+    applyNormalizedMetadata(mapped)
     await reportUnknownTags(applyTagFilter())
   } catch (err) {
-    console.error('Error fetching the niyaniya.moe metadata:', err)
-    await showModal({ title: 'Error', message: 'Error fetching data from niyaniya.moe. Check the URL and your connection.' })
+    console.error('Error fetching metadata from URL:', err)
+    await showModal({ title: t('common.error'), message: t('form.modal.extractError') })
+  } finally {
+    isExtracting.value = false
   }
 }
 
-/** Fields of `TachiyomiEntry` a secondary link contributes to. */
 type MergeKey = 'artists' | 'groups' | 'parodies' | 'characters' | 'tags'
-
 type LinkMetadata = Record<MergeKey, string[]>
 
 const MERGE_KEYS: readonly MergeKey[] = ['artists', 'groups', 'parodies', 'characters', 'tags']
 
-/** Metadata of a gallery link, whichever of the two sources it belongs to. */
-async function fetchLinkMetadata(link: string): Promise<LinkMetadata | null> {
-  if (isNiyaniyaUrl(link)) {
-    const target = parseNiyaniyaUrl(link)
-    if (!target) return null
-
-    const data = await requestNiyaniyaMetadata(target.id, target.key)
-    return groupNiyaniyaTags(data.tags ?? [])
-  }
-
-  const target = parseEhentaiUrl(link)
-  if (!target) return null
-
-  const data = await requestMetadata(target.gid, target.token)
-  return groupTagsByKind(data.tags ?? [])
-}
-
-/**
- * `original` is the field default, not a parody of a work: as soon as a secondary
- * link names an actual parody, keeping the default would be wrong. A link that
- * only contributes tags leaves the field untouched.
- */
 function stripDefaultParody(parodies: string, incoming: readonly string[]): string {
   const hasNamedParody = incoming.some(value => value.trim().toLowerCase() !== 'original')
   if (!hasNamedParody) return parodies
@@ -285,14 +336,21 @@ function stripDefaultParody(parodies: string, incoming: readonly string[]): stri
     .join(', ')
 }
 
-/**
- * Merges the tags, artists, groups, parodies and characters of the secondary
- * links into the matching fields, keeping the values already there. A link that
- * cannot be read is skipped and counted out.
- */
+function mergeMetadataIntoEntry(metadata: LinkMetadata) {
+  for (const key of MERGE_KEYS) {
+    const current = key === 'parodies'
+      ? stripDefaultParody(entry.parodies, metadata.parodies)
+      : entry[key]
+
+    entry[key] = mergeList(current, metadata[key])
+  }
+}
+
 async function handleSecondaryLinks() {
+  if (isBusy.value) return
+
   if (!secondaryLinks.value.trim()) {
-    await showModal({ title: 'Error', message: 'Paste secondary links first (one per line).' })
+    await showModal({ title: t('common.error'), message: t('form.modal.pasteSecondaryFirst') })
     return
   }
 
@@ -303,72 +361,125 @@ async function handleSecondaryLinks() {
 
   if (links.length === 0) return
 
+  isMerging.value = true
   let mergedLinks = 0
 
-  for (const link of links) {
-    try {
-      const metadata = await fetchLinkMetadata(link)
-      if (!metadata) {
-        console.warn(`Invalid link skipped: ${link}`)
+  try {
+    const mainstreamLinks: string[] = []
+    const pluginBatches = new Map<
+      string,
+      { match: PluginUrlMatch; capturesList: string[][]; seen: Set<string> }
+    >()
+
+    for (const link of links) {
+      const pluginMatch = matchPluginUrl(link, enabledPlugins.value)
+      if (pluginMatch) {
+        const batchKey = `${pluginMatch.plugin.manifest.id}:${pluginMatch.provider.id}`
+        let bucket = pluginBatches.get(batchKey)
+        if (!bucket) {
+          bucket = { match: pluginMatch, capturesList: [], seen: new Set() }
+          pluginBatches.set(batchKey, bucket)
+        }
+        const dedupeKey = pluginMatch.captures.join(':')
+        if (!bucket.seen.has(dedupeKey)) {
+          bucket.seen.add(dedupeKey)
+          bucket.capturesList.push(pluginMatch.captures)
+        }
         continue
       }
 
-      for (const key of MERGE_KEYS) {
-        const current = key === 'parodies'
-          ? stripDefaultParody(entry.parodies, metadata.parodies)
-          : entry[key]
-
-        entry[key] = mergeList(current, metadata[key])
-      }
-      mergedLinks += 1
-    } catch (err) {
-      console.error(`Error processing secondary link: ${link}`, err)
+      mainstreamLinks.push(link)
     }
+
+    for (const link of mainstreamLinks) {
+      try {
+        const meta = await fetchMainstreamMetadataByUrl(link)
+        if (meta) {
+          mergeMetadataIntoEntry(meta)
+          mergedLinks += 1
+        }
+      } catch (err) {
+        console.error('Error merging mainstream link:', err)
+      }
+    }
+
+    for (const bucket of pluginBatches.values()) {
+      try {
+        const rawItems = await fetchPluginMetadata(
+          bucket.match.plugin.manifest.id,
+          bucket.match.provider.id,
+          bucket.capturesList
+        )
+        for (const item of rawItems) {
+          try {
+            const mapped = mapPluginResponse(item, bucket.match.provider)
+            mergeMetadataIntoEntry(mapped)
+            mergedLinks += 1
+          } catch (itemErr) {
+            console.warn('Skipped plugin item:', itemErr)
+          }
+        }
+      } catch (err) {
+        console.error('Error processing plugin batch:', err)
+      }
+    }
+  } finally {
+    isMerging.value = false
   }
 
   if (mergedLinks === 0) {
-    await showModal({ title: 'Error', message: 'No link could be read. Check the URLs and your connection.' })
+    await showModal({ title: t('common.error'), message: t('form.modal.noSecondaryRead') })
     return
   }
 
   await reportUnknownTags(applyTagFilter())
 
   await showModal({
-    title: 'Success',
-    message: `Metadata merged from ${mergedLinks} link(s).`
+    title: t('common.success'),
+    message: t('form.modal.mergedCount', { count: mergedLinks })
   })
 }
 
-/** Filters the tags typed by hand. */
-async function handleFilter() {
-  await reportUnknownTags(applyTagFilter())
+function handleOpenViewTags() {
+  if (isBusy.value) return
+  if (activeTagRules.value) {
+    applyTagFilter()
+  }
+  showViewTags.value = true
 }
 
-watch(() => props.doujinshi, async (doujinshi) => {
-  if (!doujinshi) return
+function handleRemoveTag(tagToRemove: string) {
+  const next = currentTags().filter(tag => tag.toLowerCase() !== tagToRemove.toLowerCase())
+  entry.tags = next.join(', ')
+}
+
+watch(() => props.series, async (series) => {
+  if (!series) return
 
   resetEntry()
-  originalFilePath.value = `${doujinshi.path}/${COMIC_INFO_FILE_NAME}`
-  doujinshiName.value = doujinshi.name
-  entry.pages = String(doujinshi.totalPages)
+  originalFilePath.value = `${series.path}/${COMIC_INFO_FILE_NAME}`
+  seriesName.value = series.name
+  searchQuery.value = series.name
+  entry.pages = String(series.totalPages)
 
-  if (!doujinshi.hasExistingXml || !doujinshi.existingXmlPath) return
+  if (!series.hasExistingXml || !series.existingXmlPath) return
 
   try {
-    const parsed = parseComicInfoXml(await readTextFile(doujinshi.existingXmlPath))
+    const content = await invoke<string>('read_comic_info', { path: series.existingXmlPath })
+    const parsed = parseComicInfoXml(content)
 
     if (!parsed) {
-      console.warn(`Could not parse the existing ${COMIC_INFO_FILE_NAME} of ${doujinshi.name}`)
+      console.warn(`Could not parse the existing ${COMIC_INFO_FILE_NAME} of ${series.name}`)
       return
     }
 
-    // Only the fields the file actually carried overwrite the defaults.
     const take = <K extends keyof TachiyomiEntry>(key: K) => {
       const value = parsed[key]
       if (value) entry[key] = value as TachiyomiEntry[K]
     }
 
     take('title')
+    take('summary')
     take('artists')
     take('groups')
     take('url')
@@ -378,13 +489,21 @@ watch(() => props.doujinshi, async (doujinshi) => {
     take('tags')
     take('languages')
     take('pages')
+    if (parsed.title) searchQuery.value = parsed.title
   } catch (err) {
     console.error('Error reading the existing ComicInfo.xml:', err)
   }
 }, { immediate: true })
 
-onMounted(() => {
+onMounted(async () => {
   lastFile.value = localStorage.getItem(LAST_FILE_KEY) ?? 'N/A'
+  if (!settings.value) {
+    try {
+      await loadSettings()
+    } catch {
+      // Ignore settings load error
+    }
+  }
 })
 </script>
 
@@ -396,58 +515,117 @@ onMounted(() => {
       @submit.prevent="handleSubmit"
     >
       <!-- Back to the list, with the centred title of the entry being edited -->
-      <div v-if="doujinshi" class="flex items-center gap-3 md:col-span-2 pb-4">
-        <button type="button" class="btn btn-ghost btn-sm shrink-0" @click="emit('back')">
+      <div v-if="series" class="flex items-center gap-3 md:col-span-2 pb-2">
+        <button type="button" class="btn btn-ghost btn-sm shrink-0" :disabled="isBusy" @click="emit('back')">
           <span aria-hidden="true">&larr;</span>
-          <span>Back to list</span>
+          <span>{{ t('form.backToList') }}</span>
         </button>
 
-        <h2 class="section-title min-w-0 flex-1 truncate text-center">{{ doujinshiName }}</h2>
+        <h2 class="section-title min-w-0 flex-1 truncate text-center">{{ seriesName }}</h2>
 
-        <!-- An invisible twin of the back button: it holds the mirror space that
-             keeps the title centred under the whole header. -->
         <span class="btn btn-ghost btn-sm invisible shrink-0" aria-hidden="true">
           <span aria-hidden="true">&larr;</span>
-          <span>Back to list</span>
+          <span>{{ t('form.backToList') }}</span>
         </span>
+      </div>
+
+      <!-- Mainstream metadata search bar -->
+      <div class="panel-inset md:col-span-2 flex flex-col gap-2">
+        <div class="flex flex-col sm:flex-row sm:items-center gap-2">
+          <label for="metadata-search-provider" class="text-xs font-semibold text-zinc-400 shrink-0">
+            {{ t('form.search.label') }}
+          </label>
+          <select
+            id="metadata-search-provider"
+            v-model="searchProvider"
+            class="sm:w-36 shrink-0"
+            :disabled="isBusy"
+          >
+            <option value="anilist" class="custom-option">AniList</option>
+            <option value="mangadex" class="custom-option">MangaDex</option>
+            <option value="mangaupdates" class="custom-option">MangaUpdates</option>
+          </select>
+          <input
+            id="metadata-search-input"
+            v-model="searchQuery"
+            type="search"
+            class="flex-1 min-w-0"
+            :placeholder="t('form.search.placeholder')"
+            :disabled="isBusy"
+            @keydown.enter.prevent="handleSearchMetadata"
+          >
+          <button
+            type="button"
+            class="btn btn-sm btn-secondary shrink-0"
+            :disabled="isBusy"
+            @click="handleSearchMetadata"
+          >
+            {{ isSearching ? t('form.search.searching') : t('form.search.button') }}
+          </button>
+        </div>
+
+        <div v-if="searchResults.length > 0" class="flex flex-col gap-1 max-h-44 overflow-y-auto pt-1">
+          <button
+            v-for="item in searchResults"
+            :key="`${item.provider}-${item.id}`"
+            type="button"
+            class="flex items-center justify-between gap-2 rounded-control border border-zinc-800/80 bg-zinc-900/60 px-3 py-1.5 text-left text-xs hover:border-accent/50 hover:bg-zinc-900 cursor-pointer"
+            @click="handleApplySearchResult(item)"
+          >
+            <div class="min-w-0 flex-1">
+              <span class="font-semibold text-zinc-200">{{ item.title }}</span>
+              <span v-if="item.year" class="ml-2 font-mono text-zinc-500">({{ item.year }})</span>
+              <span v-if="item.subtitle" class="ml-2 text-zinc-400 truncate">{{ item.subtitle }}</span>
+            </div>
+            <span class="badge border-accent/40 bg-accent/10 text-accent-soft shrink-0">
+              {{ t('form.search.apply') }}
+            </span>
+          </button>
+        </div>
       </div>
 
       <!-- Left column: what the entry is about, then how it was published -->
       <div class="flex flex-col gap-6">
         <div class="form-section">
-
-          <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div class="flex flex-col gap-3">
             <FormRow
               v-for="field in leadingFields"
               :key="field.id"
-              :label="field.label"
+              :label="t(field.labelKey)"
               :for-id="field.id"
-              :class="'sm:col-span-2'"
             >
               <input :id="field.id" type="text" v-bind="bindText(field.key, field.trim === true)" />
+            </FormRow>
+
+            <FormRow :label="t('form.field.summary')" for-id="summary-input">
+              <textarea
+                id="summary-input"
+                v-model="entry.summary"
+                rows="3"
+                class="resize-y"
+                :placeholder="t('form.summaryPlaceholder')"
+              ></textarea>
             </FormRow>
           </div>
         </div>
 
         <!-- Publication data: the short fields share one row -->
         <div class="form-section">
-
           <div class="grid grid-cols-2 gap-3 sm:grid-cols-3">
             <FormRow
               v-for="field in trailingFields"
               :key="field.id"
-              :label="field.label"
+              :label="t(field.labelKey)"
               :for-id="field.id"
             >
               <input :id="field.id" type="text" v-bind="bindText(field.key, false)" />
             </FormRow>
 
-            <!-- Page count comes from the scan, so it is read only inside an entry -->
-            <FormRow label="Pages" for-id="pages-input">
-              <input id="pages-input" type="text" v-model="entry.pages" :readonly="doujinshi !== null" />
+            <FormRow :label="t('form.field.pages')" for-id="pages-input">
+              <input id="pages-input" type="text" v-model="entry.pages" :readonly="series !== null" />
             </FormRow>
 
-            <FormRow label="Status" for-id="status">
+            <FormRow :label="t('form.field.status')" for-id="status">
               <select id="status" v-model="entry.status">
                 <option v-for="option in statusOptions" :key="option" :value="option" class="custom-option">{{ option }}</option>
               </select>
@@ -459,8 +637,7 @@ onMounted(() => {
       <!-- Right column: the links, then the tags they feed -->
       <div class="flex flex-col gap-6">
         <div class="form-section">
-
-          <FormRow label="URL" for-id="url-input">
+          <FormRow :label="t('form.field.url')" for-id="url-input">
             <div class="flex">
               <input
                 id="url-input"
@@ -471,25 +648,30 @@ onMounted(() => {
               <button
                 type="button"
                 class="btn btn-sm btn-secondary shrink-0 rounded-l-none border-l-0"
+                :disabled="isBusy"
                 @click="handleLink"
               >
-                Extract Data
+                {{ isExtracting ? t('form.extracting') : t('form.extractData') }}
               </button>
             </div>
           </FormRow>
 
-          <!-- Extra galleries whose metadata is merged into the matching fields -->
-          <FormRow label="Secondary Links" for-id="secondary-links">
+          <FormRow :label="t('form.field.secondaryLinks')" for-id="secondary-links">
             <textarea
               id="secondary-links"
               v-model="secondaryLinks"
               class="resize-y custom-text-area"
-              placeholder="Paste one link per line to merge tags, artists, groups, parodies and characters..."
+              :placeholder="t('form.secondaryLinksPlaceholder')"
             ></textarea>
 
             <template #action>
-              <button type="button" class="btn btn-sm btn-secondary" @click="handleSecondaryLinks">
-                Merge Data
+              <button
+                type="button"
+                class="btn btn-sm btn-secondary"
+                :disabled="isBusy"
+                @click="handleSecondaryLinks"
+              >
+                {{ isMerging ? t('form.merging') : t('form.mergeData') }}
               </button>
             </template>
           </FormRow>
@@ -497,40 +679,54 @@ onMounted(() => {
 
         <!-- Tags -->
         <div class="form-section">
-
-          <FormRow label="Tags" for-id="tags-input">
+          <FormRow :label="t('form.field.tags')" for-id="tags-input">
             <textarea
               id="tags-input"
               v-model="entry.tags"
               class="resize-y custom-text-area"
-              placeholder="Type tags separated by commas..."
+              :placeholder="t('form.tagsPlaceholder')"
+              @input="clearUnknown"
             ></textarea>
 
             <template #action>
-              <button type="button" class="btn btn-sm btn-secondary" @click="handleFilter">
-                Filter Tags
+              <button
+                type="button"
+                class="btn btn-sm btn-secondary"
+                :disabled="isBusy"
+                @click="handleOpenViewTags"
+              >
+                {{ t('form.viewTags') }}
               </button>
             </template>
           </FormRow>
 
-          <!-- Tags the filter did not recognize -->
           <p v-if="unknownTags.length > 0" class="break-words text-sm text-amber-300">
-            Not recognized (removed): {{ unknownTags.join(', ') }}
+            {{ t('form.unknownTagsBanner', { tags: unknownTags.join(', ') }) }}
           </p>
         </div>
       </div>
 
       <div class="flex items-center justify-between gap-4 border-t border-zinc-800/60 pt-6 md:col-span-2">
         <p class="truncate text-sm text-zinc-500">
-          Last file saved: <span class="font-mono text-zinc-400">{{ lastFile }}</span>
+          {{ t('form.lastFileSaved') }} <span class="font-mono text-zinc-400">{{ lastFile }}</span>
         </p>
         <div class="flex shrink-0 items-center gap-2">
-          <button type="button" class="btn" @click="handleClean">Clear</button>
-          <button type="submit" class="btn btn-primary">Generate</button>
+          <button type="button" class="btn" :disabled="isBusy" @click="handleClean">{{ t('form.clear') }}</button>
+          <button type="submit" class="btn btn-primary" :disabled="isBusy">
+            {{ isSaving ? t('form.saving') : t('form.generate') }}
+          </button>
         </div>
       </div>
     </form>
   </section>
+
+  <ViewTagsModal
+    v-if="showViewTags"
+    :tags="currentTags()"
+    :unknown-tags="unknownTags"
+    @remove-tag="handleRemoveTag"
+    @close="showViewTags = false"
+  />
 
   <ModalDialog
     v-if="isOpen"
@@ -543,6 +739,3 @@ onMounted(() => {
     @cancel="handleCancel"
   />
 </template>
-
-
-

@@ -87,4 +87,17 @@ describe('useOperationState', () => {
 
     expect(takeOperationResult()).toEqual({ operation: 'organize', ok: true, message: 'done' })
   })
+
+  it('tracks extract operation lifecycle and consumes its result', async () => {
+    await runOperation('extract', () => Promise.resolve('Extracted 2/2 archive(s)'))
+
+    expect(runningOperation.value).toBeNull()
+    expect(progressMessage.value).toBe('')
+    expect(takeOperationResult()).toEqual({
+      operation: 'extract',
+      ok: true,
+      message: 'Extracted 2/2 archive(s)'
+    })
+    expect(takeOperationResult()).toBeNull()
+  })
 })

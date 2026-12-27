@@ -142,3 +142,29 @@ Este arquivo registra as fases já concluídas e arquivadas do [roadmap.md](road
 
 - `npm test` (12 arquivos, 111 testes passando, incluindo `src/services/api.spec.ts`, busca/filtros em `LibraryScanner.spec.ts`/`useDirectoryScan.spec.ts` e batching em `ComicInfoForm.spec.ts`) concluído sem falhas.
 - `npm run build` (`vue-tsc --noEmit && vite build`) concluído sem erros, reduzindo os assets `.woff2` em `dist/assets/` de 7 arquivos (~213.4 KiB) para 2 arquivos (`inter-latin-wght-normal.*.woff2` e `inter-latin-ext-wght-normal.*.woff2`, ~130.2 KiB).
+
+---
+
+## Fase 6 — Modularização, Limpeza e Atualização da Stack *(Concluída)*
+
+**Objetivo:** Melhorar a manutenibilidade do backend Rust, remover código/configuração morta no frontend, alinhar documentação e atualizar dependências defasadas.
+
+### Tarefas
+
+- [x] **Modularizar `src-tauri/src/commands.rs`**
+  - Separar as ~3.800 linhas de `src-tauri/src/commands.rs` em módulos coesos (`organizer.rs`, `optimizer.rs`, `archive.rs`, `policy.rs`) e isolar os benchmarks `#[ignore]` em um módulo/arquivo próprio de testes.
+- [x] **Limpeza de CSS, markup e aliases**
+  - Remover `.form-section-title` não utilizada e unir os dois blocos `@layer components` em `src/index.pcss`.
+  - Simplificar o grid redundante em `src/components/ComicInfoForm.vue` (`sm:grid-cols-2` onde todos os filhos usam `sm:col-span-2`).
+  - Alinhar a configuração do alias `@` entre `vite.config.ts`, `tsconfig.json` e `vitest.config.ts` (ou removê-lo se não for adotado nos imports).
+- [x] **Alinhar documentação e ranges de configuração**
+  - Atualizar `README.md` com a versão real de Rust exigida (`1.95.0`, conforme `src-tauri/Cargo.toml`).
+  - Alinhar o range mínimo de `webpMethod` entre `src-tauri/src/settings.rs` (`0..=6`) e `src/composables/useSettings.ts` (`4..=6`).
+- [x] **Atualizar dependências frontend**
+  - Atualizar `package.json`: `vue` (3.5.x), `vite` (5/6), `vitest` (2/3), `typescript` (5.x), `vue-tsc` (2.x) e `jsdom`.
+  - Reavaliar e remover/simplificar o workaround de `localStorage` em `test-setup.ts` após a atualização do `vitest`/`jsdom`.
+
+### Critérios de Verificação
+
+- `cargo test --manifest-path src-tauri/Cargo.toml` e `cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets` passam limpos.
+- `npm test` e `npm run build` passam sem warnings de `localStorage` ou regressões de tipagem.

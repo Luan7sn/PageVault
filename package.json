@@ -1,8 +1,8 @@
 {
-  "name": "mihon-manager",
-  "version": "0.1.0",
-  "description": "Prepares a doujinshi library for the Mihon/Aniyomi local source: ComicInfo metadata, organization and WebP optimization",
-  "license": "MIT",
+  "name": "pagevault",
+  "version": "1.0.0",
+  "description": "Local-first desktop suite to organize, edit ComicInfo metadata, and optimize manga & comic libraries into WebP/AVIF/JXL and .cbz archives",
+  "license": "GPL-3.0-only",
   "private": true,
   "scripts": {
     "dev": "vite",
@@ -12,25 +12,24 @@
     "tauri": "tauri"
   },
   "dependencies": {
-    "@fontsource-variable/inter": "^5.2.8",
-    "@tauri-apps/api": "^2.11.0",
-    "@tauri-apps/plugin-dialog": "^2.7.1",
-    "@tauri-apps/plugin-fs": "^2.5.1",
-    "@tauri-apps/plugin-http": "^2.5.2",
-    "vue": "3.2.45"
+    "@fontsource-variable/inter": "^5.3.0",
+    "@tauri-apps/api": "^2.12.3",
+    "@tauri-apps/plugin-dialog": "^2.8.2",
+    "@tauri-apps/plugin-http": "^2.8.2",
+    "vue": "^3.5.46"
   },
   "devDependencies": {
     "@tailwindcss/postcss": "^4.3.3",
-    "@tauri-apps/cli": "^2.11.2",
-    "@types/node": "^22.20.3",
-    "@vitejs/plugin-vue": "^3.2.0",
+    "@tauri-apps/cli": "^2.12.2",
+    "@types/node": "^22.20.5",
+    "@vitejs/plugin-vue": "^5.2.4",
     "@vue/test-utils": "^2.4.6",
-    "jsdom": "^20.0.3",
-    "postcss": "^8.5.16",
+    "jsdom": "^26.1.0",
+    "postcss": "^8.5.33",
     "tailwindcss": "^4.3.3",
-    "typescript": "4.9.3",
-    "vite": "3.2.4",
-    "vitest": "^0.25.8",
-    "vue-tsc": "1.0.9"
+    "typescript": "^5.9.3",
+    "vite": "^6.4.6",
+    "vitest": "^3.2.7",
+    "vue-tsc": "^2.2.12"
   }
 }

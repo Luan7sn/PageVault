@@ -1,4 +1,10 @@
 import { ref } from 'vue'
+import { t } from './useI18n'
+
+export interface ModalSupportAction {
+  label: string
+  url: string
+}
 
 export interface ModalOptions {
   title?: string
@@ -6,6 +12,8 @@ export interface ModalOptions {
   confirmText?: string
   showCancel?: boolean
   cancelText?: string
+  supportNote?: string
+  supportActions?: ModalSupportAction[]
 }
 
 /**
@@ -20,9 +28,11 @@ export function useModal() {
 
   async function showModal(newOptions: ModalOptions): Promise<boolean> {
     options.value = {
-      confirmText: 'OK',
-      cancelText: 'Cancel',
+      confirmText: t('common.ok'),
+      cancelText: t('common.cancel'),
       showCancel: false,
+      supportNote: undefined,
+      supportActions: undefined,
       ...newOptions
     }
     isOpen.value = true

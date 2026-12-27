@@ -1,0 +1,19 @@
+# Changelog
+
+All notable changes to **PageVault** will be documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [1.0.0] - 2026-12-24
+
+### Added
+- **PageVault Identity & GPL-3.0 Licensing:** Rebranded to PageVault under `GPL-3.0-only`, added `THIRD_PARTY_LICENSES.md`, `About & Licenses` modal, and default folders under `Documents\PageVault\{Inbox, Library, Optimized}`.
+- **Device Presets & E-Reader Mode:** One-click presets (`1600px Tablet / 1080p`, `2400px Smartphone HiDPI`, `1440px E-Reader` with 8-bit grayscale, `Original`) plus custom user-saved presets.
+- **Multi-Codec Optimizer:** Parallel Rust optimization pipeline for **WebP** (`libwebp`), **AVIF** (`avifenc` sidecar + pure-Rust `ravif` fallback), and **JPEG XL** (`cjxl` sidecar + lossless JPEG transcoding), with resumable progress and `.cbz` packing.
+- **Built-in Extractor:** Native Rust `.zip` / `.cbz` extractor with Zip Slip protection, redundant root-folder flattening, and optional Windows Recycle Bin cleanup.
+- **Organize Dry-Run Preview:** Preview folder moves, cover generation, and conflict renames before modifying the library.
+- **Duplicate Finder & Integrity Checker:** Parallel perceptual hashing (pHash/dHash) with Compare 2 Folders and Internal Duplicates modes, side-by-side comparison, smart auto-select, Recycle Bin deletion, and `.cbz`/image integrity auditing.
+- **Mainstream Metadata & Reader Compatibility:** Built-in **AniList**, **MangaDex**, and **MangaUpdates** lookups, `View Tags` alphabetical grid modal, batch metadata editing, and `ComicInfo.xml` target selection (`Mihon / Aniyomi`, `Komga / Kavita`, `Hybrid`).
+- **Optional Plugin Architecture:** Declarative metadata plugin loader from `%APPDATA%\PageVault\plugins` with UI toggles under **Settings → Modules**.
+- **Dashboard, Simulator & Productivity UX:** Library Health Dashboard, 1-Chapter Savings Simulator, Batch Queue & Profiles, drag-and-drop folders/archives, keyboard shortcuts (`?`), Light/Dark themes, EN/PT-BR i18n, and integrated Execution Log Viewer.
+- **Windows Packaging & Voluntary Support:** Automated GitHub Actions CI/Release workflows (NSIS, MSI, Portable `.zip`, `SHA256SUMS.txt`) and discreet, hideable Ko-fi / GitHub Sponsors / itch.io links.

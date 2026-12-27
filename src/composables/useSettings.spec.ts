@@ -7,13 +7,26 @@ vi.mock('@tauri-apps/api/core', () => ({
 }))
 
 const stored = {
-  organizerPath: 'C:/Mihon Room/Organizer',
-  libraryPath: 'C:/Mihon Room/Biblioteca',
-  optimizedPath: 'C:/Mihon Room/Biblioteca_Otimizada',
+  organizerPath: 'C:/PageVault/Inbox',
+  libraryPath: 'C:/PageVault/Library',
+  optimizedPath: 'C:/PageVault/Optimized',
+  outputFormat: 'webp' as const,
   maxWidth: 1600,
   webpQuality: 75,
   webpMethod: 6,
-  compactCbz: true
+  avifQuality: 68,
+  avifSpeed: 4,
+  jxlQuality: 78,
+  jxlEffort: 7,
+  jxlLosslessJpeg: true,
+  grayscale: false,
+  compactCbz: true,
+  customPresets: [],
+  language: 'en' as const,
+  theme: 'dark' as const,
+  metadataTarget: 'mihon' as const,
+  enabledModules: [] as string[],
+  hideSupportLinks: false
 }
 
 /**
@@ -42,24 +55,47 @@ describe('useSettings', () => {
     expect(invoke).toHaveBeenCalledWith('get_settings')
   })
 
-  it('keeps what the backend returned from a save', async () => {
-    const saved = { ...stored, maxWidth: 2408 }
-    invoke.mockResolvedValueOnce(stored).mockResolvedValueOnce(saved)
+  it('keeps and returns what the backend returned from a save', async () => {
+    const saved = { ...stored, maxWidth: 2400, grayscale: true }
+    const sanitized = { ...saved, webpMethod: 6 }
+    invoke.mockResolvedValueOnce(stored).mockResolvedValueOnce(sanitized)
 
     const { useSettings } = await freshUseSettings()
     const { settings, loadSettings, saveSettings } = useSettings()
 
     await loadSettings()
-    await saveSettings(saved)
+    const result = await saveSettings(saved)
 
     expect(invoke).toHaveBeenLastCalledWith('save_settings', { settings: saved })
-    expect(settings.value?.maxWidth).toBe(2408)
+    expect(result).toEqual(sanitized)
+    expect(settings.value?.maxWidth).toBe(2400)
+    expect(settings.value?.grayscale).toBe(true)
   })
 
-  it('describes every numeric policy field with a usable range', async () => {
-    const { numberFields } = await freshUseSettings()
+  it('exposes metadataTargetOptions for Mihon, Komga, and Hybrid', async () => {
+    const { metadataTargetOptions } = await freshUseSettings()
+    expect(metadataTargetOptions.map(o => o.value)).toEqual(['mihon', 'komga', 'hybrid'])
+  })
 
-    expect(numberFields.map(field => field.key)).toEqual(['maxWidth', 'webpQuality', 'webpMethod'])
+  it('describes every numeric policy field and clamps maxWidth including 0 for Original', async () => {
+    const { numberFields, outputFormatOptions, clampPolicyNumber } = await freshUseSettings()
+
+    expect(outputFormatOptions.map(option => option.value)).toEqual(['webp', 'avif', 'jxl'])
+    expect(numberFields.map(field => field.key)).toEqual([
+      'maxWidth',
+      'webpQuality',
+      'webpMethod',
+      'avifQuality',
+      'avifSpeed',
+      'jxlQuality',
+      'jxlEffort'
+    ])
+
+    expect(clampPolicyNumber('maxWidth', 0)).toBe(0)
+    expect(clampPolicyNumber('maxWidth', -10)).toBe(0)
+    expect(clampPolicyNumber('maxWidth', 200)).toBe(480)
+    expect(clampPolicyNumber('maxWidth', 6000)).toBe(4800)
+    expect(clampPolicyNumber('webpMethod', 0)).toBe(0)
 
     for (const field of numberFields) {
       expect(field.label.length).toBeGreaterThan(0)

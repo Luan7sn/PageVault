@@ -1,0 +1,29 @@
+name: Feature Request
+description: Suggest an improvement, new preset, reader compatibility option, or workflow enhancement
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem or workflow would this solve?
+      description: Describe how you manage your library and what is currently missing or inconvenient.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed Solution
+      description: How would you expect this feature to work in PageVault?
+    validations:
+      required: true
+  - type: dropdown
+    id: reader
+    attributes:
+      label: Target Reader / Server (if applicable)
+      options:
+        - Not reader-specific
+        - Mihon / Aniyomi / Suwayomi
+        - Komga / Kavita
+        - E-Reader (Kindle / Kobo / Boox)
+        - Other .cbz reader

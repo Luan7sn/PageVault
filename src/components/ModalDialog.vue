@@ -1,5 +1,8 @@
 <script setup lang="ts">
 import { onMounted, onUnmounted, ref } from 'vue'
+import { useI18n } from '../composables/useI18n'
+import type { ModalSupportAction } from '../composables/useModal'
+import { openExternalUrl } from '../utils/externalLinks'
 
 const props = withDefaults(defineProps<{
   title?: string
@@ -7,12 +10,18 @@ const props = withDefaults(defineProps<{
   confirmText?: string
   showCancel?: boolean
   cancelText?: string
+  supportNote?: string
+  supportActions?: ModalSupportAction[]
 }>(), {
   title: '',
-  confirmText: 'OK',
+  confirmText: '',
   showCancel: false,
-  cancelText: 'Cancel'
+  cancelText: '',
+  supportNote: '',
+  supportActions: () => []
 })
+
+const { t } = useI18n()
 
 const emit = defineEmits<{
   (e: 'confirm'): void
@@ -71,6 +80,25 @@ onUnmounted(() => {
 
         <p class="mb-6 leading-relaxed whitespace-pre-line text-zinc-300">{{ message }}</p>
 
+        <div
+          v-if="supportNote"
+          data-testid="modal-support-banner"
+          class="panel-inset mb-5 flex flex-col gap-2 text-xs text-zinc-300"
+        >
+          <p class="leading-relaxed text-zinc-300">{{ supportNote }}</p>
+          <div v-if="supportActions && supportActions.length > 0" class="flex flex-wrap items-center gap-2">
+            <button
+              v-for="action in supportActions"
+              :key="action.url"
+              type="button"
+              class="btn btn-sm"
+              @click="openExternalUrl(action.url)"
+            >
+              {{ action.label }}
+            </button>
+          </div>
+        </div>
+
         <div class="flex justify-end gap-3">
           <button
             v-if="showCancel"
@@ -78,7 +106,7 @@ onUnmounted(() => {
             class="btn btn-sm"
             @click="emit('cancel')"
           >
-            {{ cancelText }}
+            {{ cancelText || t('common.cancel') }}
           </button>
           <button
             ref="confirmButton"
@@ -86,7 +114,7 @@ onUnmounted(() => {
             class="btn btn-sm btn-primary"
             @click="emit('confirm')"
           >
-            {{ confirmText }}
+            {{ confirmText || t('common.ok') }}
           </button>
         </div>
       </div>

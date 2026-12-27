@@ -2,5 +2,5 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 fn main() {
-  mihon_manager_lib::run();
+  pagevault_lib::run();
 }

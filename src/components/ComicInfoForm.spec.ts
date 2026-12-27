@@ -1,60 +1,95 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
-import type { DoujinshiInfo } from '../types/doujinshi'
+import type { SeriesInfo } from '../types/series'
+import { useI18n } from '../composables/useI18n'
+import { usePlugins } from '../composables/usePlugins'
+import { useSettings } from '../composables/useSettings'
 import ComicInfoForm from './ComicInfoForm.vue'
 import fixtureXml from '../utils/__fixtures__/ComicInfo.xml?raw'
 
-const readTextFile = vi.fn()
-const writeTextFile = vi.fn()
-const requestMetadata = vi.fn()
-const requestNiyaniyaMetadata = vi.fn()
+const invoke = vi.fn()
+const fetchMainstreamMetadataByUrl = vi.fn()
+const fetchMainstreamMetadataById = vi.fn()
+const searchMainstreamMetadata = vi.fn()
 
-vi.mock('@tauri-apps/plugin-fs', () => ({
-  readTextFile: (...args: unknown[]) => readTextFile(...args),
-  writeTextFile: (...args: unknown[]) => writeTextFile(...args)
+vi.mock('@tauri-apps/api/core', () => ({
+  invoke: (...args: unknown[]) => invoke(...args),
+  isTauri: () => true
 }))
 
-vi.mock('../services/api', () => ({
-  requestMetadata: (...args: unknown[]) => requestMetadata(...args),
-  requestNiyaniyaMetadata: (...args: unknown[]) => requestNiyaniyaMetadata(...args)
+vi.mock('../services/metadataProviders', () => ({
+  fetchMainstreamMetadataByUrl: (...args: unknown[]) => fetchMainstreamMetadataByUrl(...args),
+  fetchMainstreamMetadataById: (...args: unknown[]) => fetchMainstreamMetadataById(...args),
+  searchMainstreamMetadata: (...args: unknown[]) => searchMainstreamMetadata(...args)
 }))
 
 vi.mock('@tauri-apps/plugin-http', () => ({ fetch: vi.fn() }))
 
-vi.mock('@tauri-apps/api/core', () => ({
-  invoke: vi.fn(),
-  isTauri: () => true
-}))
+const baseSettings = {
+  organizerPath: 'C:/PageVault/Inbox',
+  libraryPath: 'C:/PageVault/Library',
+  optimizedPath: 'C:/PageVault/Optimized',
+  outputFormat: 'webp' as const,
+  maxWidth: 1600,
+  webpQuality: 75,
+  webpMethod: 6,
+  avifQuality: 68,
+  avifSpeed: 4,
+  jxlQuality: 78,
+  jxlEffort: 7,
+  jxlLosslessJpeg: true,
+  grayscale: false,
+  compactCbz: true,
+  customPresets: [],
+  language: 'en' as const,
+  theme: 'dark' as const,
+  metadataTarget: 'mihon' as const,
+  enabledModules: [] as string[],
+  hideSupportLinks: false
+}
 
-const doujinshi: DoujinshiInfo = {
+const series: SeriesInfo = {
   name: 'Arora Girls Surprise',
-  path: 'C:/Mihon Room/Biblioteca/Arora Girls Surprise',
+  path: 'C:/PageVault/Library/Arora Girls Surprise',
   chapters: [
     {
       name: 'Chapter 1',
-      path: 'C:/Mihon Room/Biblioteca/Arora Girls Surprise/Chapter 1',
-      images: ['001.webp', '002.webp']
+      path: 'C:/PageVault/Library/Arora Girls Surprise/Chapter 1',
+      pageCount: 2
     }
   ],
-  coverPath: 'C:/Mihon Room/Biblioteca/Arora Girls Surprise/cover.webp',
+  coverPath: 'C:/PageVault/Library/Arora Girls Surprise/cover.webp',
   totalPages: 30,
   hasExistingXml: true,
-  existingXmlPath: 'C:/Mihon Room/Biblioteca/Arora Girls Surprise/ComicInfo.xml'
+  existingXmlPath: 'C:/PageVault/Library/Arora Girls Surprise/ComicInfo.xml'
 }
 
 describe('ComicInfoForm', () => {
   beforeEach(() => {
-    readTextFile.mockReset().mockResolvedValue(fixtureXml)
-    writeTextFile.mockReset()
-    requestMetadata.mockReset()
-    requestNiyaniyaMetadata.mockReset()
+    localStorage.clear()
+    useI18n().setLocale('en')
+    useSettings().settings.value = { ...baseSettings }
+    usePlugins().plugins.value = []
+
+    invoke.mockReset().mockImplementation((command: string) => {
+      if (command === 'get_settings') return Promise.resolve({ ...baseSettings })
+      if (command === 'read_comic_info') return Promise.resolve(fixtureXml)
+      if (command === 'write_comic_info') return Promise.resolve()
+      if (command === 'write_series_metadata') {
+        return Promise.resolve({ wroteSeriesXml: true, seriesXmlPath: series.existingXmlPath, updatedCbzCount: 0, failedCbz: [] })
+      }
+      return Promise.reject(new Error(`unexpected command: ${command}`))
+    })
+    fetchMainstreamMetadataByUrl.mockReset().mockResolvedValue(null)
+    fetchMainstreamMetadataById.mockReset()
+    searchMainstreamMetadata.mockReset()
   })
 
   it('fills the fields from the ComicInfo.xml of the entry being edited', async () => {
-    const wrapper = mount(ComicInfoForm, { props: { doujinshi } })
+    const wrapper = mount(ComicInfoForm, { props: { series }, global: { stubs: { Teleport: true } } })
     await flushPromises()
 
-    expect(readTextFile).toHaveBeenCalledWith(doujinshi.existingXmlPath)
+    expect(invoke).toHaveBeenCalledWith('read_comic_info', { path: series.existingXmlPath })
     expect(wrapper.get<HTMLInputElement>('#title').element.value).toBe('Arora Girls Surprise')
     expect(wrapper.get<HTMLInputElement>('#artists').element.value).toBe('hayashi')
     expect(wrapper.get<HTMLInputElement>('#groups').element.value).toBe('service heaven')
@@ -62,111 +97,73 @@ describe('ComicInfoForm', () => {
     expect(wrapper.get<HTMLSelectElement>('#status').element.value).toBe('Completed')
     expect(wrapper.get<HTMLInputElement>('#languages-input').element.value).toBe('english')
     expect(wrapper.get<HTMLTextAreaElement>('#tags-input').element.value).toContain('ahegao')
-    // The file is the source of truth for the page count, not the scanned folder.
     expect(wrapper.get<HTMLInputElement>('#pages-input').element.value).toBe('23')
   })
 
-  it('trims the fields that ask for it and leaves the others untouched', async () => {
-    const wrapper = mount(ComicInfoForm, { props: { doujinshi: null } })
+  it('opens View Tags modal showing tags sorted alphabetically in a grid', async () => {
+    const wrapper = mount(ComicInfoForm, { props: { series: null }, global: { stubs: { Teleport: true } } })
 
-    const title = wrapper.get<HTMLInputElement>('#title')
-    await title.setValue('  A padded title  ')
-    expect(title.element.value).toBe('A padded title')
-
-    const characters = wrapper.get<HTMLInputElement>('#characters')
-    await characters.setValue('  A padded name  ')
-    expect(characters.element.value).toBe('  A padded name  ')
-  })
-
-  it('keeps the page count read only inside an entry and editable outside one', async () => {
-    const inside = mount(ComicInfoForm, { props: { doujinshi } })
+    await wrapper.get<HTMLTextAreaElement>('#tags-input').setValue('Romance, Action, Drama')
+    const viewTagsBtn = wrapper.findAll('button').find(b => b.text() === 'View Tags')
+    await viewTagsBtn?.trigger('click')
     await flushPromises()
 
-    expect(inside.get<HTMLInputElement>('#pages-input').element.readOnly).toBe(true)
-    expect(inside.text()).toContain('Back to list')
-
-    const outside = mount(ComicInfoForm, { props: { doujinshi: null } })
-
-    expect(outside.get<HTMLInputElement>('#pages-input').element.readOnly).toBe(false)
-    expect(outside.text()).not.toContain('Back to list')
+    const grid = wrapper.get('[data-testid="view-tags-grid"]')
+    const labels = grid.findAll('span.truncate').map(el => el.text())
+    expect(labels).toEqual(['Action', 'Drama', 'Romance'])
   })
 
-  it('filters the tags and reports the ones the reader does not know', async () => {
-    const wrapper = mount(ComicInfoForm, { props: { doujinshi: null } })
-
-    await wrapper.get<HTMLTextAreaElement>('#tags-input').setValue('ahegao, totally made up')
-    const filterTags = wrapper.findAll('button').find(button => button.text() === 'Filter Tags')
-    await filterTags?.trigger('click')
-
-    expect(wrapper.get<HTMLTextAreaElement>('#tags-input').element.value).toBe('ahegao')
-    expect(wrapper.text()).toContain('totally made up')
-  })
-
-  it('merges tags, artists, groups, parodies and characters from the secondary links', async () => {
-    requestMetadata.mockResolvedValue({
-      tags: [
-        'artist:new artist',
-        'artist:hayashi',
-        'group:new group',
-        'parody:touhou',
-        'character:reimu',
-        'female:sole female'
-      ]
+  it('searches and applies mainstream AniList metadata including Summary', async () => {
+    searchMainstreamMetadata.mockResolvedValue([
+      {
+        provider: 'anilist',
+        id: '30002',
+        title: 'Berserk',
+        subtitle: 'Berserk',
+        year: 1989,
+        url: 'https://anilist.co/manga/30002'
+      }
+    ])
+    fetchMainstreamMetadataById.mockResolvedValue({
+      provider: 'anilist',
+      title: 'Berserk',
+      summary: 'Dark fantasy epic.',
+      artists: ['Kentaro Miura'],
+      groups: [],
+      parodies: [],
+      characters: [],
+      tags: ['Action', 'Dark Fantasy'],
+      languages: ['japanese'],
+      status: 'Ongoing',
+      url: 'https://anilist.co/manga/30002'
     })
 
-    const wrapper = mount(ComicInfoForm, { props: { doujinshi: null } })
-
-    await wrapper.get<HTMLInputElement>('#artists').setValue('hayashi')
-    await wrapper.get<HTMLInputElement>('#groups').setValue('service heaven')
-    await wrapper.get<HTMLInputElement>('#parodies').setValue('pokemon, original')
-    await wrapper.get<HTMLInputElement>('#characters').setValue('lana')
-    await wrapper.get<HTMLTextAreaElement>('#tags-input').setValue('ahegao')
-    await wrapper
-      .get<HTMLTextAreaElement>('#secondary-links')
-      .setValue('https://e-hentai.org/g/1051570/958ac96a85/')
-
-    const merge = wrapper.findAll('button').find(button => button.text() === 'Merge Data')
-    await merge?.trigger('click')
+    const wrapper = mount(ComicInfoForm, { props: { series: null }, global: { stubs: { Teleport: true } } })
+    await wrapper.get('#metadata-search-input').setValue('Berserk')
+    const searchBtn = wrapper.findAll('button').find(b => b.text() === 'Search')
+    await searchBtn?.trigger('click')
     await flushPromises()
 
-    expect(requestMetadata).toHaveBeenCalledWith(1051570, '958ac96a85')
-    expect(wrapper.get<HTMLInputElement>('#artists').element.value).toBe('hayashi, new artist')
-    expect(wrapper.get<HTMLInputElement>('#groups').element.value).toBe('new group, service heaven')
-    // The default `original` is dropped as soon as a link names a real parody.
-    expect(wrapper.get<HTMLInputElement>('#parodies').element.value).toBe('pokemon, touhou')
-    expect(wrapper.get<HTMLInputElement>('#characters').element.value).toBe('lana, reimu')
-    expect(wrapper.get<HTMLTextAreaElement>('#tags-input').element.value).toBe('ahegao, sole female')
-    expect(document.body.textContent).toContain('Metadata merged from 1 link(s).')
+    const applyItem = wrapper.findAll('button').find(b => b.text().includes('Berserk'))
+    await applyItem?.trigger('click')
+    await flushPromises()
+
+    expect(wrapper.get<HTMLInputElement>('#title').element.value).toBe('Berserk')
+    expect(wrapper.get<HTMLTextAreaElement>('#summary-input').element.value).toBe('Dark fantasy epic.')
+    expect(wrapper.get<HTMLTextAreaElement>('#tags-input').element.value).toBe('Action, Dark Fantasy')
   })
 
-  it('keeps the default original when a secondary link brings no parody', async () => {
-    requestMetadata.mockResolvedValue({ tags: ['female:sole female'] })
-
-    const wrapper = mount(ComicInfoForm, { props: { doujinshi: null } })
-
-    await wrapper
-      .get<HTMLTextAreaElement>('#secondary-links')
-      .setValue('https://e-hentai.org/g/1051570/958ac96a85/')
-
-    const merge = wrapper.findAll('button').find(button => button.text() === 'Merge Data')
-    await merge?.trigger('click')
+  it('writes series metadata via write_series_metadata when submitting an entry', async () => {
+    const wrapper = mount(ComicInfoForm, { props: { series }, global: { stubs: { Teleport: true } } })
     await flushPromises()
 
-    expect(wrapper.get<HTMLInputElement>('#parodies').element.value).toBe('original')
-    expect(wrapper.get<HTMLTextAreaElement>('#tags-input').element.value).toBe('sole female')
-  })
-
-  it('writes the ComicInfo.xml of the entry when the form is submitted', async () => {
-    const wrapper = mount(ComicInfoForm, { props: { doujinshi } })
-    await flushPromises()
-
-    // jsdom does not submit a form when its submit button is clicked, so the
-    // event a browser would fire is dispatched straight at the form.
     await wrapper.get('form').trigger('submit')
     await flushPromises()
 
-    expect(writeTextFile).toHaveBeenCalledTimes(1)
-    expect(writeTextFile.mock.calls[0][0]).toBe(doujinshi.existingXmlPath)
-    expect(writeTextFile.mock.calls[0][1]).toContain('<Series>Arora Girls Surprise</Series>')
+    expect(invoke).toHaveBeenCalledWith('write_series_metadata', {
+      seriesPath: series.path,
+      content: expect.stringContaining('<Series>Arora Girls Surprise</Series>'),
+      target: 'mihon'
+    })
   })
 })

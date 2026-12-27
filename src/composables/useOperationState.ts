@@ -1,7 +1,9 @@
 import { ref } from 'vue'
 import { listen } from '@tauri-apps/api/event'
+import { t } from './useI18n'
+import { appendSessionLog } from './useExecutionLogs'
 
-export type RunningOperation = 'organize' | 'optimize'
+export type RunningOperation = 'extract' | 'organize' | 'optimize'
 
 export interface ProgressEventPayload {
   current: number
@@ -46,6 +48,7 @@ async function registerListeners(): Promise<void> {
   listenersRegistered = true
 
   try {
+    await listen<ProgressEventPayload>('extract-progress', event => handleProgress(event.payload))
     await listen<ProgressEventPayload>('organize-progress', event => handleProgress(event.payload))
     await listen<ProgressEventPayload>('optimize-progress', event => handleProgress(event.payload))
   } catch (err) {
@@ -76,18 +79,21 @@ export async function runOperation(
   pendingResult = null
   runningOperation.value = operation
   resetProgress()
-  progressMessage.value = 'Starting...'
+  progressMessage.value = t('operation.starting')
 
   try {
     const message = await task()
     pendingResult = { operation, ok: true, message }
+    appendSessionLog('INFO', `operation:${operation}`, message)
   } catch (err) {
     console.error(`Error running the ${operation} operation:`, err)
+    const errMsg = err instanceof Error ? err.message : String(err)
     pendingResult = {
       operation,
       ok: false,
-      message: err instanceof Error ? err.message : String(err)
+      message: errMsg
     }
+    appendSessionLog('ERROR', `operation:${operation}`, errMsg)
   } finally {
     runningOperation.value = null
     resetProgress()

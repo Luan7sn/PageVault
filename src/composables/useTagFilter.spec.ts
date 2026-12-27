@@ -1,60 +1,53 @@
 import { describe, expect, it } from 'vitest'
 import { filterTags } from './useTagFilter'
-import validTagsRaw from '../assets/valid_tags.txt?raw'
-import tagSubstitutionsRaw from '../assets/tag_substitutions.json'
+import validTagsRaw from '../../pagevault-plugins/nsfw-metadata/valid_tags.txt?raw'
+import invalidTagsRaw from '../../pagevault-plugins/nsfw-metadata/invalid_tags.txt?raw'
+import tagSubstitutionsRaw from '../../pagevault-plugins/nsfw-metadata/tag_substitutions.json'
+import type { LoadedTagRules } from '../utils/pluginMetadata'
 
 interface SubstitutionFile {
   substitutions: [string, string][]
 }
 
+const pluginRules: LoadedTagRules = {
+  validTags: validTagsRaw
+    .split('\n')
+    .map(l => l.trim().toLowerCase())
+    .filter(Boolean),
+  invalidTags: invalidTagsRaw
+    .split('\n')
+    .map(l => l.trim().toLowerCase())
+    .filter(Boolean),
+  substitutions: (tagSubstitutionsRaw as SubstitutionFile).substitutions
+}
+
 describe('filterTags', () => {
-  it('keeps valid tags lowercase and sorted', () => {
-    expect(filterTags(['Group', 'ahegao']).kept).toEqual(['ahegao', 'group'])
-  })
-
-  it('applies the substitutions', () => {
-    expect(filterTags(['busty']).kept).toEqual(['big breasts'])
-    expect(filterTags(['over-eye bangs']).kept).toEqual(['eye-covering bang'])
-  })
-
-  it('drops the known invalid tags', () => {
-    const result = filterTags(['tsundere', 'socks'])
-
-    expect(result.kept).toEqual([])
+  it('passes through mainstream tags sorted & deduplicated when no plugin rules are active', () => {
+    const result = filterTags(['Dark Fantasy', 'Action', 'action', ' Slice of Life ', ''])
+    expect(result.kept).toEqual(['Action', 'Dark Fantasy', 'Slice of Life'])
     expect(result.unknown).toEqual([])
   })
 
-  it('reports the unknown tags without losing their original casing', () => {
-    const result = filterTags(['Totally Not A Tag'])
+  it('applies valid, substitution, invalid, and unknown rules when plugin rules are provided', () => {
+    expect(filterTags(['Group', 'ahegao'], pluginRules).kept).toEqual(['ahegao', 'group'])
+    expect(filterTags(['busty'], pluginRules).kept).toEqual(['big breasts'])
 
-    expect(result.kept).toEqual([])
-    expect(result.unknown).toEqual(['Totally Not A Tag'])
-  })
+    const dropped = filterTags(['tsundere', 'socks'], pluginRules)
+    expect(dropped.kept).toEqual([])
+    expect(dropped.unknown).toEqual([])
 
-  it('deduplicates the kept tags', () => {
-    expect(filterTags(['ahegao', 'Ahegao', ' ahegao ']).kept).toEqual(['ahegao'])
-  })
-
-  it('ignores empty entries', () => {
-    expect(filterTags(['', '   ', 'ahegao']).kept).toEqual(['ahegao'])
+    const unknown = filterTags(['Totally Not A Tag'], pluginRules)
+    expect(unknown.kept).toEqual([])
+    expect(unknown.unknown).toEqual(['Totally Not A Tag'])
   })
 })
 
-// The substitution table is curated by hand: every target must be a tag Mihon
-// is able to display, otherwise the tag would be silently dropped.
-describe('tag_substitutions.json', () => {
+describe('pagevault-plugins/nsfw-metadata tag_substitutions.json', () => {
   it('only points to valid tags', () => {
-    const validTags = new Set(
-      validTagsRaw
-        .split('\n')
-        .map(line => line.trim().toLowerCase())
-        .filter(line => line.length > 0)
-    )
-
-    const { substitutions } = tagSubstitutionsRaw as SubstitutionFile
-    const missing = substitutions
+    const validSet = new Set(pluginRules.validTags)
+    const missing = pluginRules.substitutions
       .map(([, target]) => target.toLowerCase())
-      .filter(target => !validTags.has(target))
+      .filter(target => !validSet.has(target))
 
     expect(missing).toEqual([])
   })
