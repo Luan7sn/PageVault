@@ -17,6 +17,7 @@ const emit = defineEmits<{
   (e: 'scan'): void
   (e: 'organize'): void
   (e: 'optimize'): void
+  (e: 'export-cbz'): void
   (e: 'toggle-settings'): void
 }>()
 
@@ -81,11 +82,12 @@ function formatLabel(format: OutputFormat): string {
 
     <button
       type="button"
-      class="flex flex-col items-start rounded-control border px-3 py-2 text-left transition-colors cursor-pointer focus:outline-hidden focus-visible:ring-2 focus-visible:ring-accent/40"
+      class="flex flex-col items-start rounded-control border px-3 py-2 text-left transition-colors cursor-pointer focus:outline-hidden focus-visible:ring-2 focus-visible:ring-accent/40 disabled:cursor-not-allowed disabled:opacity-50"
       :class="compactCbz
         ? 'border-accent/40 bg-accent/10 hover:border-accent/60'
         : 'border-zinc-800/80 bg-zinc-900/50 hover:border-zinc-700'"
-      @click="emit('toggle-settings')"
+      :disabled="busy"
+      @click="emit('export-cbz')"
     >
       <span class="text-xs font-semibold text-accent-soft">{{ t('pipeline.step.exportCbz') }}</span>
       <span class="font-mono text-[11px] text-zinc-400">

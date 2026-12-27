@@ -37,6 +37,7 @@ import { SUPPORT_LINKS } from '../data/support'
 import ModalDialog from './ModalDialog.vue'
 import WorkflowPipelineBar from './WorkflowPipelineBar.vue'
 import ExtractModal, { type ExtractCount } from './ExtractModal.vue'
+import ExportCbzModal from './ExportCbzModal.vue'
 import OrganizeDryRunModal, {
   type OrganizePreview,
   type OrganizeRunOptions
@@ -93,6 +94,7 @@ const settingsDetailsRef = ref<HTMLDetailsElement | null>(null)
 const searchInputRef = ref<HTMLInputElement | null>(null)
 const showSimulator = ref(false)
 const showBatchQueue = ref(false)
+const showExportCbzModal = ref(false)
 
 // Extractor modal & quick menu
 const showExtractModal = ref(false)
@@ -590,16 +592,37 @@ async function handleOptimize() {
   await runOperation('optimize', () => invoke<string>('run_optimize'))
 }
 
-async function handleCancelOptimize() {
-  if (runningOperation.value !== 'optimize' || isCancelling.value) return
+async function handleCancelActiveOperation() {
+  if (isCancelling.value) return
+  if (runningOperation.value !== 'optimize' && runningOperation.value !== 'export') return
 
   isCancelling.value = true
   try {
-    await invoke('cancel_optimize')
+    const command = runningOperation.value === 'export' ? 'cancel_export_cbz' : 'cancel_optimize'
+    await invoke(command)
   } catch (err) {
-    console.error('Error cancelling optimization:', err)
+    console.error('Error cancelling operation:', err)
     isCancelling.value = false
   }
+}
+
+async function handleConfirmExportCbz(payload: {
+  destinationPath: string | null
+  overwriteExisting: boolean
+}) {
+  showExportCbzModal.value = false
+  const sourcePath =
+    rootPath.value && rootPath.value !== savedSettings.value?.libraryPath
+      ? rootPath.value
+      : null
+
+  await runOperation('export', () =>
+    invoke<string>('run_export_cbz', {
+      destinationPath: payload.destinationPath,
+      overwriteExisting: payload.overwriteExisting,
+      sourcePath
+    })
+  )
 }
 
 async function handleSelectSimulatedCodec(format: OutputFormat) {
@@ -626,7 +649,7 @@ async function reportFinishedOperation(): Promise<void> {
   const result = takeOperationResult()
   if (!result) return
 
-  if (result.operation === 'optimize') {
+  if (result.operation === 'optimize' || result.operation === 'export') {
     await refreshCounters()
   }
 
@@ -660,7 +683,7 @@ async function reportFinishedOperation(): Promise<void> {
     )
   }
 
-  if (result.operation !== 'optimize') {
+  if (result.operation !== 'optimize' && result.operation !== 'export') {
     await refreshAll()
   }
 }
@@ -677,6 +700,7 @@ defineExpose({
     isOpen.value ||
     showExtractMenu.value ||
     showExtractModal.value ||
+    showExportCbzModal.value ||
     showOrganizePreview.value ||
     showBatchModal.value ||
     showSimulator.value ||
@@ -687,6 +711,7 @@ defineExpose({
     else if (showBatchQueue.value) showBatchQueue.value = false
     else if (showBatchModal.value) showBatchModal.value = false
     else if (showOrganizePreview.value) showOrganizePreview.value = false
+    else if (showExportCbzModal.value) showExportCbzModal.value = false
     else if (showExtractModal.value) showExtractModal.value = false
   }
 })
@@ -772,6 +797,7 @@ onUnmounted(() => {
         @scan="handleRescan"
         @organize="handleOpenOrganizePreview"
         @optimize="handleOptimize"
+        @export-cbz="showExportCbzModal = true"
         @toggle-settings="handleToggleSettings"
       />
 
@@ -1076,6 +1102,15 @@ onUnmounted(() => {
         </button>
         <button
           type="button"
+          class="btn btn-sm btn-export"
+          data-testid="open-export-cbz-btn"
+          @click="showExportCbzModal = true"
+          :disabled="runningOperation !== null"
+        >
+          {{ runningOperation === 'export' ? t('scanner.exportingCbz') : t('scanner.exportCbz') }}
+        </button>
+        <button
+          type="button"
           class="btn btn-sm btn-secondary"
           data-testid="open-simulator-btn"
           @click="showSimulator = true"
@@ -1100,11 +1135,11 @@ onUnmounted(() => {
           <div class="flex items-center gap-2 shrink-0">
             <span class="font-mono text-zinc-400" v-if="progressTotal > 0">{{ progressCurrent }}/{{ progressTotal }}</span>
             <button
-              v-if="runningOperation === 'optimize'"
+              v-if="runningOperation === 'optimize' || runningOperation === 'export'"
               type="button"
               class="btn btn-sm btn-danger"
               :disabled="isCancelling"
-              @click="handleCancelOptimize"
+              @click="handleCancelActiveOperation"
             >
               {{ isCancelling ? t('scanner.cancelling') : t('scanner.cancel') }}
             </button>
@@ -1273,6 +1308,15 @@ onUnmounted(() => {
     :initial-custom-path="extractCustomPath"
     @close="showExtractModal = false"
     @confirm="handleConfirmExtract"
+  />
+
+  <ExportCbzModal
+    v-if="showExportCbzModal"
+    :source-path="rootPath || savedSettings?.libraryPath || draftSettings?.libraryPath || ''"
+    :optimized-path="savedSettings?.optimizedPath ?? draftSettings?.optimizedPath ?? ''"
+    :metadata-target="savedSettings?.metadataTarget ?? draftSettings?.metadataTarget ?? 'mihon'"
+    @close="showExportCbzModal = false"
+    @confirm="handleConfirmExportCbz"
   />
 
   <OrganizeDryRunModal

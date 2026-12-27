@@ -52,6 +52,8 @@ function jobTitle(job: QueueJob): string {
       return job.presetLabel
         ? `${t('queue.kind.optimize')} (${job.presetLabel})`
         : t('queue.kind.optimize')
+    case 'export':
+      return t('queue.kind.export')
     case 'integrity':
       return t('queue.kind.integrity')
   }
@@ -208,6 +210,14 @@ onUnmounted(() => {
                 @click="enqueueJob({ kind: 'optimize', presetId: selectedProfileId || null, presetLabel: selectedProfileLabel })"
               >
                 {{ t('queue.addOptimize') }}
+              </button>
+              <button
+                type="button"
+                class="filter-pill"
+                :disabled="isQueueRunning"
+                @click="enqueueJob({ kind: 'export' })"
+              >
+                {{ t('queue.addExport') }}
               </button>
               <button
                 type="button"

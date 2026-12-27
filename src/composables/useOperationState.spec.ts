@@ -100,4 +100,17 @@ describe('useOperationState', () => {
     })
     expect(takeOperationResult()).toBeNull()
   })
+
+  it('tracks export operation lifecycle and consumes its result', async () => {
+    await runOperation('export', () => Promise.resolve('Exported 2 series without optimization'))
+
+    expect(runningOperation.value).toBeNull()
+    expect(progressMessage.value).toBe('')
+    expect(takeOperationResult()).toEqual({
+      operation: 'export',
+      ok: true,
+      message: 'Exported 2 series without optimization'
+    })
+    expect(takeOperationResult()).toBeNull()
+  })
 })

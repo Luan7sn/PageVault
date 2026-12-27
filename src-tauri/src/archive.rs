@@ -384,7 +384,7 @@ pub(crate) fn compact_chapters_with_metadata(
     }
 }
 
-fn read_series_comic_info(series_dir: &Path) -> Option<(PathBuf, String)> {
+pub(crate) fn read_series_comic_info(series_dir: &Path) -> Option<(PathBuf, String)> {
     let entries = fs::read_dir(series_dir).ok()?;
     for entry in entries.filter_map(Result::ok) {
         let path = entry.path();
@@ -399,7 +399,7 @@ fn read_series_comic_info(series_dir: &Path) -> Option<(PathBuf, String)> {
     None
 }
 
-fn cbz_has_comic_info(cbz_path: &Path) -> bool {
+pub(crate) fn cbz_has_comic_info(cbz_path: &Path) -> bool {
     let Ok(file) = fs::File::open(cbz_path) else {
         return false;
     };
@@ -562,7 +562,7 @@ fn write_archive(folder: &Path, path: &Path) -> Result<(), String> {
     write_archive_with_metadata(folder, path, None)
 }
 
-fn write_archive_with_metadata(
+pub(crate) fn write_archive_with_metadata(
     folder: &Path,
     path: &Path,
     series_xml: Option<&str>,

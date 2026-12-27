@@ -38,6 +38,7 @@ describe('useBatchQueue', () => {
       if (cmd === 'run_extract') return Promise.resolve('Extracted 2 archive(s).')
       if (cmd === 'run_organize') return Promise.resolve('Organized 2 series.')
       if (cmd === 'run_optimize') return Promise.resolve('Optimized 2 series.')
+      if (cmd === 'run_export_cbz') return Promise.resolve('Exported 2 series.')
       return Promise.resolve(null)
     })
   })
@@ -91,5 +92,20 @@ describe('useBatchQueue', () => {
     expect(queue.jobs.value[0].status).toBe('done')
     expect(queue.jobs.value[1].status).toBe('cancelled')
     expect(queue.jobs.value[2].status).toBe('cancelled')
+  })
+
+  it('executes an export job via run_export_cbz', async () => {
+    const queue = useBatchQueue()
+    queue.enqueueJob({ kind: 'export' })
+
+    await queue.runQueue()
+
+    expect(invoke).toHaveBeenCalledWith('run_export_cbz', {
+      destinationPath: null,
+      overwriteExisting: false,
+      sourcePath: null
+    })
+    expect(queue.jobs.value[0].status).toBe('done')
+    expect(queue.jobs.value[0].message).toBe('Exported 2 series.')
   })
 })

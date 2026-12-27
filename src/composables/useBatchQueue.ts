@@ -5,7 +5,7 @@ import { useSettings, type AppSettings } from './useSettings'
 import { useIntegrityCheck } from './useIntegrityCheck'
 import { applyCustomPreset, applyDevicePreset, DEVICE_PRESETS } from '../utils/presets'
 
-export type QueueJobKind = 'extract' | 'organize' | 'optimize' | 'integrity'
+export type QueueJobKind = 'extract' | 'organize' | 'optimize' | 'export' | 'integrity'
 export type QueueJobStatus = 'pending' | 'running' | 'done' | 'failed' | 'cancelled'
 
 export interface QueueJob {
@@ -159,6 +159,18 @@ export function useBatchQueue() {
             let resultMsg = ''
             await runOperation('optimize', async () => {
               resultMsg = await invoke<string>('run_optimize')
+              return resultMsg
+            })
+            nextJob.status = 'done'
+            nextJob.message = resultMsg
+          } else if (nextJob.kind === 'export') {
+            let resultMsg = ''
+            await runOperation('export', async () => {
+              resultMsg = await invoke<string>('run_export_cbz', {
+                destinationPath: nextJob.targetPath ?? null,
+                overwriteExisting: false,
+                sourcePath: null
+              })
               return resultMsg
             })
             nextJob.status = 'done'

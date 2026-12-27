@@ -497,4 +497,58 @@ describe('LibraryScanner', () => {
     expect(document.body.querySelector('[data-testid="modal-support-banner"]')).toBeNull()
     hiddenWrapper.unmount()
   })
+
+  it('opens ExportCbzModal from toolbar or pipeline step 4 and invokes run_export_cbz on confirm', async () => {
+    const wrapper = mountScanner({ entries: sampleEntries })
+    await flushPromises()
+
+    invoke.mockImplementation((command: string) => {
+      if (command === 'count_exportable_cbz') {
+        return Promise.resolve({
+          seriesCount: 2,
+          chapterCount: 4,
+          existingCbzCount: 0,
+          alreadyExportedCount: 0,
+          pathOverlap: false
+        })
+      }
+      if (command === 'run_export_cbz') {
+        return Promise.resolve('Done! Exported 2 series without optimization.')
+      }
+      if (command === 'count_extractable_archives') return Promise.resolve({ count: 0, zipCount: 0, cbzCount: 0 })
+      if (command === 'count_organizer_folders') return Promise.resolve({ count: 0 })
+      if (command === 'count_pending_optimizations') return Promise.resolve({ pending: 1, total: 2 })
+      if (command === 'get_optimization_savings') return Promise.resolve(null)
+      return Promise.resolve(null)
+    })
+
+    await wrapper.get('[data-testid="open-export-cbz-btn"]').trigger('click')
+    await flushPromises()
+
+    expect(document.body.textContent).toContain('Export .cbz (No Optimization)')
+    expect(invoke).toHaveBeenCalledWith('count_exportable_cbz', {
+      sourcePath: baseSettings.libraryPath,
+      destinationPath: null
+    })
+
+    const confirmBtn = Array.from(document.body.querySelectorAll('button')).find(b =>
+      b.textContent?.includes('Export .cbz (4)') && b.closest('[role="dialog"]')
+    )
+    confirmBtn?.click()
+    await flushPromises()
+
+    expect(invoke).toHaveBeenCalledWith('run_export_cbz', {
+      destinationPath: null,
+      overwriteExisting: false,
+      sourcePath: null
+    })
+    expect(document.body.textContent).toContain('Done! Exported 2 series without optimization.')
+
+    const okBtn = Array.from(document.body.querySelectorAll('button')).find(b =>
+      b.textContent?.trim() === 'OK' && b.closest('[role="dialog"]')
+    )
+    okBtn?.click()
+    await flushPromises()
+    wrapper.unmount()
+  })
 })

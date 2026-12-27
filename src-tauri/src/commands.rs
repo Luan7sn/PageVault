@@ -6,6 +6,7 @@ use tauri::{AppHandle, Emitter, Manager, State};
 
 use crate::archive::{self, MetadataWriteResult};
 use crate::duplicates::{self, DuplicateScanRequest, DuplicateScanResult, DuplicateTrashResult};
+use crate::exporter::{self, ExportCbzCount};
 use crate::extractor::{self, ExtractCount};
 use crate::fs_utils::{self, directory_entries, DroppedPathInfo};
 use crate::integrity::{self, IntegrityReport};
@@ -43,6 +44,7 @@ pub struct OptimizeCount {
 pub struct OperationState {
     running: AtomicBool,
     cancel_optimize: Arc<AtomicBool>,
+    cancel_export: Arc<AtomicBool>,
     cancel_audit: Arc<AtomicBool>,
     cancel_simulation: Arc<AtomicBool>,
 }
@@ -65,7 +67,8 @@ impl OperationState {
                 running: &self.running,
             })
             .map_err(|_| {
-                "Another extract, organize, or optimize operation is already running.".to_string()
+                "Another extract, organize, optimize, or export operation is already running."
+                    .to_string()
             })
     }
 }
@@ -272,6 +275,61 @@ pub async fn run_optimize(
 #[tauri::command]
 pub fn cancel_optimize(state: State<'_, OperationState>) {
     state.cancel_optimize.store(true, Ordering::SeqCst);
+}
+
+#[tauri::command]
+pub async fn count_exportable_cbz(
+    app: AppHandle,
+    source_path: Option<String>,
+    destination_path: Option<String>,
+) -> Result<ExportCbzCount, String> {
+    let settings = settings::load(&app);
+    let source_dir = match source_path {
+        Some(p) if !p.trim().is_empty() => PathBuf::from(p.trim()),
+        _ => PathBuf::from(settings.library_path),
+    };
+    let destination_dir = match destination_path {
+        Some(p) if !p.trim().is_empty() => PathBuf::from(p.trim()),
+        _ => PathBuf::from(settings.optimized_path),
+    };
+
+    tauri::async_runtime::spawn_blocking(move || {
+        exporter::count_exportable_cbz(&source_dir, &destination_dir)
+    })
+    .await
+    .map_err(|e| format!("The export count task failed: {}", e))?
+}
+
+#[tauri::command]
+pub async fn run_export_cbz(
+    app: AppHandle,
+    state: State<'_, OperationState>,
+    destination_path: Option<String>,
+    overwrite_existing: bool,
+    source_path: Option<String>,
+) -> Result<String, String> {
+    let _guard = state.try_acquire()?;
+    state.cancel_export.store(false, Ordering::SeqCst);
+
+    let handle = app.clone();
+    let cancel = Arc::clone(&state.cancel_export);
+
+    tauri::async_runtime::spawn_blocking(move || {
+        exporter::export_cbz(
+            handle,
+            destination_path,
+            overwrite_existing,
+            source_path,
+            cancel,
+        )
+    })
+    .await
+    .map_err(|e| format!("The export task failed: {}", e))?
+}
+
+#[tauri::command]
+pub fn cancel_export_cbz(state: State<'_, OperationState>) {
+    state.cancel_export.store(true, Ordering::SeqCst);
 }
 
 #[tauri::command]
@@ -570,6 +628,18 @@ mod tests {
 
         state.cancel_simulation.store(false, Ordering::SeqCst);
         assert!(!state.cancel_simulation.load(Ordering::SeqCst));
+    }
+
+    #[test]
+    fn operation_state_tracks_and_resets_export_cancel_flag() {
+        let state = OperationState::default();
+        assert!(!state.cancel_export.load(Ordering::SeqCst));
+
+        state.cancel_export.store(true, Ordering::SeqCst);
+        assert!(state.cancel_export.load(Ordering::SeqCst));
+
+        state.cancel_export.store(false, Ordering::SeqCst);
+        assert!(!state.cancel_export.load(Ordering::SeqCst));
     }
 
     #[test]

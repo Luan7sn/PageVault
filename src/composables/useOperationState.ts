@@ -3,7 +3,7 @@ import { listen } from '@tauri-apps/api/event'
 import { t } from './useI18n'
 import { appendSessionLog } from './useExecutionLogs'
 
-export type RunningOperation = 'extract' | 'organize' | 'optimize'
+export type RunningOperation = 'extract' | 'organize' | 'optimize' | 'export'
 
 export interface ProgressEventPayload {
   current: number
@@ -51,6 +51,7 @@ async function registerListeners(): Promise<void> {
     await listen<ProgressEventPayload>('extract-progress', event => handleProgress(event.payload))
     await listen<ProgressEventPayload>('organize-progress', event => handleProgress(event.payload))
     await listen<ProgressEventPayload>('optimize-progress', event => handleProgress(event.payload))
+    await listen<ProgressEventPayload>('export-progress', event => handleProgress(event.payload))
   } catch (err) {
     listenersRegistered = false
     console.error('Error registering the progress listeners:', err)

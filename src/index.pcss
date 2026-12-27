@@ -250,6 +250,19 @@
     @apply border-emerald-400/40 bg-emerald-500/20 text-emerald-200;
   }
 
+  /* Export .cbz: the accent purple tint of the direct export action. */
+  .btn-export.btn-export {
+    @apply border-accent/40 bg-accent/15 text-accent-soft;
+
+    & svg {
+      @apply text-accent-soft;
+    }
+  }
+
+  .btn-export.btn-export:not(:disabled):hover {
+    @apply border-accent/60 bg-accent/25 text-purple-300;
+  }
+
   /* Cancel / destructive action inside toolbars. */
   .btn-danger.btn-danger {
     @apply border-red-500/30 bg-red-500/10 text-red-300;

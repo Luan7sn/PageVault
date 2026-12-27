@@ -3,6 +3,7 @@ mod archive;
 mod benchmarks;
 mod commands;
 mod duplicates;
+mod exporter;
 mod extractor;
 mod fs_utils;
 mod integrity;
@@ -40,6 +41,9 @@ pub fn run() {
             commands::run_organize,
             commands::run_optimize,
             commands::cancel_optimize,
+            commands::count_exportable_cbz,
+            commands::run_export_cbz,
+            commands::cancel_export_cbz,
             commands::check_jxl_available,
             commands::run_duplicate_scan,
             commands::cancel_audit,
