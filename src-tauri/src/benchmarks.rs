@@ -721,7 +721,9 @@ fn luma_ssim(reference: &[u8], output: &[u8], width: u32) -> f64 {
     let length = reference.len().min(output.len());
     let luma = |data: &[u8]| -> Vec<f64> {
         data[..length]
-            .chunks_exact(3)
+            .as_chunks::<3>()
+            .0
+            .iter()
             .map(|pixel| {
                 0.299 * f64::from(pixel[0])
                     + 0.587 * f64::from(pixel[1])

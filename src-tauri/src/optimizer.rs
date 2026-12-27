@@ -761,7 +761,7 @@ fn inspect_avif_header(bytes: &[u8]) -> Option<AvifHeader> {
                 animated = true;
             }
             if inner.len() >= 8 {
-                for brand in inner[8..].chunks_exact(4) {
+                for brand in inner[8..].as_chunks::<4>().0 {
                     if brand == b"avis" {
                         animated = true;
                     }
@@ -1160,7 +1160,7 @@ pub(crate) fn flatten(image: image::DynamicImage) -> EncoderInput {
 /// Drops a redundant alpha channel when every pixel is 100% opaque (`a == 255`),
 /// compacting RGBA -> RGB in-place with zero extra allocation.
 pub(crate) fn strip_opaque_alpha(mut input: EncoderInput) -> EncoderInput {
-    if !input.alpha || !input.data.chunks_exact(4).all(|px| px[3] == 255) {
+    if !input.alpha || !input.data.as_chunks::<4>().0.iter().all(|px| px[3] == 255) {
         return input;
     }
 
@@ -1216,7 +1216,7 @@ pub(crate) fn clean_bw_chroma_noise(input: &mut EncoderInput) -> bool {
     let mut mild_outliers = 0u64;
     let mut strong_outliers = 0u64;
 
-    for px in input.data.chunks_exact(3) {
+    for px in input.data.as_chunks::<3>().0 {
         let max_c = px[0].max(px[1]).max(px[2]);
         let min_c = px[0].min(px[1]).min(px[2]);
         let chroma = max_c - min_c;
@@ -1241,7 +1241,7 @@ pub(crate) fn clean_bw_chroma_noise(input: &mut EncoderInput) -> bool {
         return false;
     }
 
-    for px in input.data.chunks_exact_mut(3) {
+    for px in input.data.as_chunks_mut::<3>().0 {
         let y = ((77 * u32::from(px[0]) + 150 * u32::from(px[1]) + 29 * u32::from(px[2]) + 128)
             >> 8) as u8;
         px[0] = y;
@@ -1354,7 +1354,12 @@ pub(crate) fn encode_webp(
 /// Returns `true` when an RGB buffer is already pure grayscale (`R == G == B`
 /// for every pixel), allowing monochrome encoders to omit chroma planes.
 fn is_grayscale_rgb(data: &[u8]) -> bool {
-    !data.is_empty() && data.chunks_exact(3).all(|px| px[0] == px[1] && px[1] == px[2])
+    !data.is_empty()
+        && data
+            .as_chunks::<3>()
+            .0
+            .iter()
+            .all(|px| px[0] == px[1] && px[1] == px[2])
 }
 
 /// Maps `1.0..=100.0` AVIF quality to `rav1e`'s `quantizer` (`0..=255`),
@@ -1423,7 +1428,7 @@ fn encode_avif_monochrome(
         .map_err(|e| format!("failed to initialize monochrome AV1 encoder: {}", e))?;
 
     let mut frame = ctx.new_frame();
-    let y_row: Vec<u8> = input.data.chunks_exact(3).map(|px| px[0]).collect();
+    let y_row: Vec<u8> = input.data.as_chunks::<3>().0.iter().map(|px| px[0]).collect();
     frame.planes[0].copy_from_raw_u8(&y_row, width, 1);
 
     ctx.send_frame(frame)
@@ -1501,7 +1506,7 @@ fn encode_avif_via_avifenc(
 
         use image::ImageEncoder;
         if monochrome {
-            let gray: Vec<u8> = input.data.chunks_exact(3).map(|px| px[0]).collect();
+            let gray: Vec<u8> = input.data.as_chunks::<3>().0.iter().map(|px| px[0]).collect();
             encoder
                 .write_image(&gray, input.width, input.height, image::ExtendedColorType::L8)
                 .map_err(|e| format!("failed to write temporary grayscale PNG: {}", e))?;
@@ -1782,7 +1787,7 @@ pub(crate) fn encode_jxl_pixels(
         let header = format!("P5\n{} {}\n255\n", input.width, input.height);
         let mut buf = Vec::with_capacity(header.len() + input.data.len() / 3);
         buf.extend_from_slice(header.as_bytes());
-        for px in input.data.chunks_exact(3) {
+        for px in input.data.as_chunks::<3>().0 {
             buf.push(px[0]);
         }
         ("pgm", buf)
@@ -2367,7 +2372,9 @@ mod tests {
         assert!(clean_bw_chroma_noise(&mut noisy_bw));
         assert!(noisy_bw
             .data
-            .chunks_exact(3)
+            .as_chunks::<3>()
+            .0
+            .iter()
             .all(|px| px[0] == px[1] && px[1] == px[2]));
 
         // 2. B&W page with a small colored accent (> 0.2% red pixels) stays untouched
@@ -2377,7 +2384,7 @@ mod tests {
             height: h,
             alpha: false,
         };
-        for px in accented.data.chunks_exact_mut(3).take(32) {
+        for px in accented.data.as_chunks_mut::<3>().0.iter_mut().take(32) {
             px[0] = 220;
             px[1] = 20;
             px[2] = 20;
