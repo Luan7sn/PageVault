@@ -25,3 +25,10 @@ release-artifacts/
 Inbox/
 Library/
 Optimized/
+
+# Internal planning, AI assistant rules/skills, launch docs, and editor config
+roadmap.md
+roadmap-archive.md
+.agents/
+docs/
+.vscode/

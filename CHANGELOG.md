@@ -4,12 +4,13 @@ All notable changes to **PageVault** will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [1.0.0] - 2026-12-24
+## [1.0.0] - 2026-12-27
 
 ### Added
 - **PageVault Identity & GPL-3.0 Licensing:** Rebranded to PageVault under `GPL-3.0-only`, added `THIRD_PARTY_LICENSES.md`, `About & Licenses` modal, and default folders under `Documents\PageVault\{Inbox, Library, Optimized}`.
 - **Device Presets & E-Reader Mode:** One-click presets (`1600px Tablet / 1080p`, `2400px Smartphone HiDPI`, `1440px E-Reader` with 8-bit grayscale, `Original`) plus custom user-saved presets.
 - **Multi-Codec Optimizer:** Parallel Rust optimization pipeline for **WebP** (`libwebp`), **AVIF** (`avifenc` sidecar + pure-Rust `ravif` fallback), and **JPEG XL** (`cjxl` sidecar + lossless JPEG transcoding), with resumable progress and `.cbz` packing.
+- **Direct `.cbz` Export (No Optimization):** Pack chapter folders (or copy existing `.cbz` chapters) directly into Stored `.cbz` archives with zero re-encoding or resizing, supporting the default `Optimized` folder or a custom destination, overwrite/skip toggle, source/destination overlap protection, cooperative cancellation, Batch Queue integration, and `ComicInfo.xml` target handling (`Mihon / Aniyomi`, `Komga / Kavita`, `Hybrid`).
 - **Built-in Extractor:** Native Rust `.zip` / `.cbz` extractor with Zip Slip protection, redundant root-folder flattening, and optional Windows Recycle Bin cleanup.
 - **Organize Dry-Run Preview:** Preview folder moves, cover generation, and conflict renames before modifying the library.
 - **Duplicate Finder & Integrity Checker:** Parallel perceptual hashing (pHash/dHash) with Compare 2 Folders and Internal Duplicates modes, side-by-side comparison, smart auto-select, Recycle Bin deletion, and `.cbz`/image integrity auditing.

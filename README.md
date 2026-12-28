@@ -33,6 +33,7 @@ Scan  ──▶  Extract (.zip/.cbz)  ──▶  Organize (Dry-Run)  ──▶  
 - **Built-in Extractor (`.zip` / `.cbz`):** Parallel Rust extractor with Zip Slip protection, redundant root-folder flattening, and optional safe Recycle Bin cleanup of source archives.
 - **Safe Organizer with Dry-Run Preview:** Generates `cover.<ext>`, moves loose pages into `Chapter 1`, and moves series into `Library` with conflict-safe naming (`Series (2)`).
 - **Multi-Codec Image Optimizer:** Parallel Rust pipeline supporting **WebP**, **AVIF** (`avifenc` + pure-Rust fallback), and **JPEG XL** (`cjxl` + lossless JPEG transcoding), with resumable progress (`.optimize-done`) and cooperative cancellation.
+- **Direct `.cbz` Export (No Optimization):** Pack original chapter folders (or copy existing `.cbz` chapters) directly into Stored `.cbz` archives without re-encoding or resizing, exporting to `Optimized` or a custom folder with skip/overwrite control, `ComicInfo.xml` embedding per reader target, and Batch Queue support.
 - **1-Chapter Savings Simulator:** Benchmark **Original vs WebP vs AVIF vs JPEG XL** on a single chapter and estimate full-library size and conversion time before committing.
 - **Duplicate Finder:** Parallel perceptual hashing (pHash/dHash) + exact hash matching with **Compare 2 Folders** (Inbox vs Library) and **Internal Duplicates** modes, side-by-side preview, smart auto-selection, Dry-Run, and Recycle Bin deletion.
 - **Integrity Checker:** Detects corrupted `.cbz`/`.zip` archives, truncated/0-byte images, and empty chapters before long batch runs.
@@ -84,7 +85,7 @@ Out of the box, PageVault includes only mainstream metadata providers:
 - **MangaDex** (REST)
 - **MangaUpdates**
 
-Additional or specialized metadata extractors live outside the core app as optional declarative plugins in `%APPDATA%\PageVault\plugins` (see [`pagevault-plugins/README.md`](pagevault-plugins/README.md)) and can be toggled on/off under **Settings → Modules**.
+Additional or specialized metadata extractors live outside the core app as optional declarative plugins in `%APPDATA%\PageVault\plugins` (each in its own subfolder with a `manifest.json`) and can be toggled on/off under **Settings → Modules**.
 
 ---
 
@@ -103,6 +104,10 @@ Get-FileHash .\PageVault-v1.0.0-windows-x64-portable.zip -Algorithm SHA256
 ```
 
 Compare the output against the corresponding entry in `SHA256SUMS.txt` attached to the GitHub Release.
+
+### Windows SmartScreen Notice
+
+`v1.0.0` is an unsigned, community-built open-source release. On first launch or install, **Windows Defender SmartScreen** may show a *"Windows protected your PC"* prompt — click **More info → Run anyway** after verifying the file hash against `SHA256SUMS.txt` from the official GitHub Release.
 
 ### Default Folders
 
@@ -168,6 +173,6 @@ O **PageVault** é uma suíte desktop *local-first* para **Windows (x64)** que a
 - **100% Gratuito e Open-Source (GNU GPL-3.0):** sem paywalls, DRM ou telemetria.
 - **100% Offline:** todo processamento ocorre localmente; requisições de rede só acontecem quando você solicita busca de metadados (**AniList**, **MangaDex**, **MangaUpdates**).
 - **Segurança:** arquivos originais na pasta `Library` nunca são sobrescritos, exclusões no **Extrator** e **Duplicate Finder** vão para a **Lixeira do Windows**, e há modo **Simulação (Dry-Run)**.
-- **Compatibilidade com Leitores:** escolha em **Configurações** entre `Mihon / Aniyomi` (`ComicInfo.xml` na pasta da série), `Komga / Kavita` (`ComicInfo.xml` embutido em cada `.cbz`) ou `Híbrido`.
+- **Compatibilidade com Leitores:** escolha em **Configurações** entre `Mihon / Aniyomi` (`ComicInfo.xml` na pasta da série), `Komga / Kavita` (`ComicInfo.xml` embutido em cada `.cbz`) ou `Híbrido`. Também é possível exportar `.cbz` diretamente sem re-codificação ou redimensionamento.
 - **Presets & Simulador:** presets de 1 clique (`1600px Tablet`, `2400px Smartphone HiDPI`, `1440px E-Reader` com escala de cinza 8-bit, `Original`) e **Simulador de Economia** de 1 capítulo antes de converter a biblioteca inteira.
-- **Instalação:** baixe o instalador **NSIS** (`.exe` com suporte a Inglês e Português BR), **MSI** ou o pacote **Portable (`.zip`)** em [GitHub Releases](https://github.com/Luan7sn/PageVault/releases) ou [itch.io ($0+)](https://luan7sn.itch.io/pagevault).
+- **Instalação:** baixe o instalador **NSIS** (`.exe` com suporte a Inglês e Português BR), **MSI** ou o pacote **Portable (`.zip`)** em [GitHub Releases](https://github.com/Luan7sn/PageVault/releases) ou [itch.io ($0+)](https://luan7sn.itch.io/pagevault). Por ser um binário open-source sem assinatura paga, o **Windows SmartScreen** pode exibir um aviso na primeira execução (*Mais informações → Executar assim mesmo*); confira o hash em `SHA256SUMS.txt`.

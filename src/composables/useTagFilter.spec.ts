@@ -1,24 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import { filterTags } from './useTagFilter'
-import validTagsRaw from '../../pagevault-plugins/nsfw-metadata/valid_tags.txt?raw'
-import invalidTagsRaw from '../../pagevault-plugins/nsfw-metadata/invalid_tags.txt?raw'
-import tagSubstitutionsRaw from '../../pagevault-plugins/nsfw-metadata/tag_substitutions.json'
 import type { LoadedTagRules } from '../utils/pluginMetadata'
 
-interface SubstitutionFile {
-  substitutions: [string, string][]
-}
-
 const pluginRules: LoadedTagRules = {
-  validTags: validTagsRaw
-    .split('\n')
-    .map(l => l.trim().toLowerCase())
-    .filter(Boolean),
-  invalidTags: invalidTagsRaw
-    .split('\n')
-    .map(l => l.trim().toLowerCase())
-    .filter(Boolean),
-  substitutions: (tagSubstitutionsRaw as SubstitutionFile).substitutions
+  validTags: ['action', 'dark fantasy', 'mecha', 'sci-fi'],
+  invalidTags: ['promo', 'draft'],
+  substitutions: [
+    ['science fiction', 'sci-fi'],
+    ['robots', 'mecha']
+  ]
 }
 
 describe('filterTags', () => {
@@ -29,10 +19,10 @@ describe('filterTags', () => {
   })
 
   it('applies valid, substitution, invalid, and unknown rules when plugin rules are provided', () => {
-    expect(filterTags(['Group', 'ahegao'], pluginRules).kept).toEqual(['ahegao', 'group'])
-    expect(filterTags(['busty'], pluginRules).kept).toEqual(['big breasts'])
+    expect(filterTags(['Mecha', 'action'], pluginRules).kept).toEqual(['action', 'mecha'])
+    expect(filterTags(['Science Fiction', 'robots'], pluginRules).kept).toEqual(['mecha', 'sci-fi'])
 
-    const dropped = filterTags(['tsundere', 'socks'], pluginRules)
+    const dropped = filterTags(['promo', 'Draft'], pluginRules)
     expect(dropped.kept).toEqual([])
     expect(dropped.unknown).toEqual([])
 
@@ -40,15 +30,13 @@ describe('filterTags', () => {
     expect(unknown.kept).toEqual([])
     expect(unknown.unknown).toEqual(['Totally Not A Tag'])
   })
-})
 
-describe('pagevault-plugins/nsfw-metadata tag_substitutions.json', () => {
-  it('only points to valid tags', () => {
-    const validSet = new Set(pluginRules.validTags)
-    const missing = pluginRules.substitutions
-      .map(([, target]) => target.toLowerCase())
-      .filter(target => !validSet.has(target))
-
-    expect(missing).toEqual([])
+  it('handles duplicate, padded, and mixed-case inputs cleanly when rules are active', () => {
+    const result = filterTags(
+      ['  ACTION  ', 'Science Fiction', 'sci-fi', 'PROMO', 'Unknown Tag', ''],
+      pluginRules
+    )
+    expect(result.kept).toEqual(['action', 'sci-fi'])
+    expect(result.unknown).toEqual(['Unknown Tag'])
   })
 })

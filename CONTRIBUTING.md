@@ -20,7 +20,6 @@ Thank you for your interest in contributing to **PageVault**! Every contribution
   - `src-tauri/src/commands.rs` — Thin Tauri IPC command layer
   - `src-tauri/src/*.rs` — Domain modules (`scanner`, `extractor`, `organizer`, `optimizer`, `duplicates`, `integrity`, `simulator`, `archive`, `plugins`, `logs`, `settings`)
   - `src-tauri/binaries/` — Bundled `avifenc` and `cjxl` Windows x64 sidecars
-- `pagevault-plugins/` — Optional external declarative metadata plugins
 
 ## Development Commands (PowerShell 5.1)
 
@@ -45,7 +44,7 @@ cargo test --manifest-path src-tauri/Cargo.toml; if ($LASTEXITCODE -ne 0) { exit
 
 ## Coding & Product Guidelines
 
-1. **Neutral Core:** Keep the core application neutral (`Series / Titles / Chapters / Library`). Specialized or NSFW metadata sources belong in optional external plugins under `pagevault-plugins/`, never in the core.
+1. **Neutral Core:** Keep the core application neutral (`Series / Titles / Chapters / Library`). Specialized or NSFW metadata sources belong in optional external plugins (installed by users in `%APPDATA%\PageVault\plugins\`), never in the core.
 2. **Safety First:** Never silently overwrite or permanently delete user library files; default user-initiated deletions to the OS Recycle Bin (`trash` crate).
 3. **Offline-First:** Do not introduce telemetry, analytics, or unrequested background network calls.
 4. **i18n:** Keep default UI copy and code comments in English, and update both `src/i18n/en.ts` and `src/i18n/ptBR.ts` when adding user-facing strings.

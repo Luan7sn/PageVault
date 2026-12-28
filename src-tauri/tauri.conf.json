@@ -13,9 +13,9 @@
     "windows": [
       {
         "title": "PageVault",
-        "width": 800,
+        "width": 1120,
         "minWidth": 640,
-        "height": 600,
+        "height": 720,
         "minHeight": 560,
         "center": true,
         "resizable": true,
