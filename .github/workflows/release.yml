@@ -1,4 +1,4 @@
-name: Release Windows
+name: Release
 
 on:
   push:
@@ -57,10 +57,139 @@ jobs:
           powershell -ExecutionPolicy Bypass -File scripts/build-portable.ps1
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-      - name: Upload release artifacts
+      - name: Upload Windows release artifacts
         uses: actions/upload-artifact@v4
         with:
           name: pagevault-windows-x64
+          path: release-artifacts/*
+
+  release-linux:
+    name: Build & Package Linux x86_64
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Linux system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libwebkit2gtk-4.1-dev \
+            libgtk-3-dev \
+            libayatana-appindicator3-dev \
+            librsvg2-dev \
+            patchelf \
+            build-essential \
+            libssl-dev \
+            pkg-config \
+            file \
+            curl \
+            jq \
+            unzip \
+            lzip \
+            cmake \
+            ninja-build \
+            nasm
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Setup Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+
+      - name: Rust cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri -> target
+
+      - name: Cache Linux sidecar binaries
+        uses: actions/cache@v4
+        with:
+          path: |
+            src-tauri/binaries/avifenc-x86_64-unknown-linux-gnu
+            src-tauri/binaries/cjxl-x86_64-unknown-linux-gnu
+          key: linux-sidecars-ubuntu-22.04-v1.4.2-v0.13.0-${{ hashFiles('scripts/fetch-linux-sidecars.sh') }}
+
+      - name: Fetch or build Linux sidecar binaries
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: bash scripts/fetch-linux-sidecars.sh
+
+      - name: Install npm dependencies
+        run: npm ci
+
+      - name: Run QA checks before packaging
+        run: |
+          npm test
+          npm run build
+          cargo test --manifest-path src-tauri/Cargo.toml
+          cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
+
+      - name: Build Linux bundles (deb, rpm, AppImage)
+        env:
+          APPIMAGE_EXTRACT_AND_RUN: "1"
+        run: npm run tauri build -- --bundles deb,rpm,appimage
+
+      - name: Collect and verify Linux bundles
+        run: |
+          rm -rf release-artifacts-linux
+          mkdir -p release-artifacts-linux
+          find src-tauri/target/release/bundle/deb -maxdepth 2 -type f -name '*.deb' -exec cp {} release-artifacts-linux/ \;
+          find src-tauri/target/release/bundle/rpm -maxdepth 2 -type f -name '*.rpm' -exec cp {} release-artifacts-linux/ \;
+          find src-tauri/target/release/bundle/appimage -maxdepth 2 -type f -name '*.AppImage' -exec cp {} release-artifacts-linux/ \;
+
+          deb_count=$(find release-artifacts-linux -maxdepth 1 -type f -name '*.deb' -size +0c | wc -l)
+          rpm_count=$(find release-artifacts-linux -maxdepth 1 -type f -name '*.rpm' -size +0c | wc -l)
+          appimage_count=$(find release-artifacts-linux -maxdepth 1 -type f -name '*.AppImage' -size +0c | wc -l)
+
+          if [ "$deb_count" -eq 0 ] || [ "$rpm_count" -eq 0 ] || [ "$appimage_count" -eq 0 ]; then
+            echo "Missing expected Linux bundle(s): deb=$deb_count rpm=$rpm_count appimage=$appimage_count" >&2
+            ls -la release-artifacts-linux
+            exit 1
+          fi
+
+          ls -lh release-artifacts-linux
+
+      - name: Upload Linux release artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: pagevault-linux-x86_64
+          path: release-artifacts-linux/*
+
+  publish-release:
+    name: Publish Unified Release
+    needs: [release-windows, release-linux]
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Download Windows artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: pagevault-windows-x64
+          path: release-artifacts
+
+      - name: Download Linux artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: pagevault-linux-x86_64
+          path: release-artifacts
+
+      - name: Generate and verify unified SHA256SUMS.txt
+        run: |
+          cd release-artifacts
+          rm -f SHA256SUMS.txt
+          LC_ALL=C find . -maxdepth 1 -type f ! -name 'SHA256SUMS.txt' -printf '%f\n' | sort | xargs sha256sum > SHA256SUMS.txt
+          sha256sum -c SHA256SUMS.txt
+          ls -lh
+
+      - name: Upload combined release artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: pagevault-release-all
           path: release-artifacts/*
 
       - name: Publish GitHub Release

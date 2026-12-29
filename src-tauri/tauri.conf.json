@@ -34,11 +34,24 @@
     "homepage": "https://github.com/Luan7sn/PageVault",
     "license": "GPL-3.0-only",
     "licenseFile": "../LICENSE",
+    "category": "Utility",
     "shortDescription": "Local-first desktop suite to organize, audit, edit metadata, and optimize manga & comic libraries.",
+    "longDescription": "PageVault is a local-first, offline desktop suite to scan, extract, organize, audit, tag, and optimize manga and comic libraries into WebP, AVIF, JPEG XL, and .cbz archives.",
     "windows": {
       "nsis": {
         "languages": ["English", "PortugueseBR"],
         "installMode": "currentUser"
+      }
+    },
+    "linux": {
+      "appimage": {
+        "bundleMediaFramework": false
+      },
+      "deb": {
+        "section": "utils"
+      },
+      "rpm": {
+        "release": "1"
       }
     },
     "externalBin": [

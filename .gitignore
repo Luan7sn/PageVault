@@ -20,6 +20,10 @@ __pycache__/
 
 # Local release packaging output
 release-artifacts/
+release-artifacts-linux/
+
+# Linux sidecar binaries (fetched/built via scripts/fetch-linux-sidecars.sh)
+src-tauri/binaries/*-unknown-linux-*
 
 # Default local PageVault library folders (when repo lives in Documents/PageVault)
 Inbox/

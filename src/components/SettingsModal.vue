@@ -282,7 +282,7 @@ onUnmounted(() => {
             >
               <p class="font-semibold text-zinc-300">{{ t('settings.modules.emptyTitle') }}</p>
               <p class="mt-1 break-all text-zinc-500">
-                {{ t('settings.modules.emptyHint', { dir: pluginsDir || '%APPDATA%\\PageVault\\plugins' }) }}
+                {{ t('settings.modules.emptyHint', { dir: pluginsDir || 'PageVault/plugins' }) }}
               </p>
             </div>
 

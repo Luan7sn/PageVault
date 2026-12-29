@@ -1654,7 +1654,18 @@ fn cjxl_binary_names() -> &'static [&'static str] {
     {
         &["cjxl.exe"]
     }
-    #[cfg(not(target_os = "windows"))]
+    #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+    {
+        &["cjxl-x86_64-unknown-linux-gnu", "cjxl"]
+    }
+    #[cfg(all(target_os = "linux", target_arch = "aarch64"))]
+    {
+        &["cjxl-aarch64-unknown-linux-gnu", "cjxl"]
+    }
+    #[cfg(all(
+        not(target_os = "windows"),
+        not(all(target_os = "linux", any(target_arch = "x86_64", target_arch = "aarch64")))
+    ))]
     {
         &["cjxl"]
     }
@@ -1669,7 +1680,18 @@ fn avifenc_binary_names() -> &'static [&'static str] {
     {
         &["avifenc.exe"]
     }
-    #[cfg(not(target_os = "windows"))]
+    #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+    {
+        &["avifenc-x86_64-unknown-linux-gnu", "avifenc"]
+    }
+    #[cfg(all(target_os = "linux", target_arch = "aarch64"))]
+    {
+        &["avifenc-aarch64-unknown-linux-gnu", "avifenc"]
+    }
+    #[cfg(all(
+        not(target_os = "windows"),
+        not(all(target_os = "linux", any(target_arch = "x86_64", target_arch = "aarch64")))
+    ))]
     {
         &["avifenc"]
     }

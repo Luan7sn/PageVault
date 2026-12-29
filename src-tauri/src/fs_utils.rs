@@ -121,6 +121,41 @@ pub(crate) fn create_folder(folder: &Path) -> Result<(), String> {
         .map_err(|e| format!("failed to create '{}': {}", folder.display(), e))
 }
 
+/// Ensures `dir` exists and opens it in the host OS file manager.
+pub(crate) fn open_directory_in_file_manager(dir: &Path, label: &str) -> Result<String, String> {
+    fs::create_dir_all(dir)
+        .map_err(|e| format!("Failed to create {} directory: {}", label, e))?;
+
+    #[cfg(target_os = "windows")]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        std::process::Command::new("explorer")
+            .arg(dir)
+            .creation_flags(CREATE_NO_WINDOW)
+            .spawn()
+            .map_err(|e| format!("Failed to open {} folder: {}", label, e))?;
+    }
+
+    #[cfg(target_os = "macos")]
+    {
+        std::process::Command::new("open")
+            .arg(dir)
+            .spawn()
+            .map_err(|e| format!("Failed to open {} folder: {}", label, e))?;
+    }
+
+    #[cfg(all(unix, not(target_os = "macos")))]
+    {
+        std::process::Command::new("xdg-open")
+            .arg(dir)
+            .spawn()
+            .map_err(|e| format!("Failed to open {} folder: {}", label, e))?;
+    }
+
+    Ok(dir.to_string_lossy().to_string())
+}
+
 /// Formats an elapsed time the way the script printed it at the end of a run.
 pub(crate) fn format_duration(elapsed: std::time::Duration) -> String {
     let total = elapsed.as_secs();

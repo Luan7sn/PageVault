@@ -20,7 +20,9 @@ use crate::settings::{self, OutputFormat};
 
 /// Root of the library this app uses on this machine, when it exists.
 fn real_library() -> Option<PathBuf> {
-    let home = std::env::var("USERPROFILE").ok()?;
+    let home = std::env::var("USERPROFILE")
+        .or_else(|_| std::env::var("HOME"))
+        .ok()?;
     let library = PathBuf::from(home)
         .join("Documents")
         .join("PageVault")

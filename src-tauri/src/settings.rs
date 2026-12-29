@@ -426,6 +426,7 @@ fn sanitize_custom_presets(presets: Vec<CustomPreset>) -> Vec<CustomPreset> {
 fn default_root(app: &AppHandle) -> PathBuf {
     app.path()
         .document_dir()
+        .or_else(|_| app.path().home_dir())
         .unwrap_or_else(|_| PathBuf::from("."))
         .join(ROOT_FOLDER)
 }

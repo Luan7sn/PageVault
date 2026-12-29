@@ -1,9 +1,9 @@
 # PageVault
 
-**Local-first Windows (x64) desktop suite to audit, organize, clean, tag, and optimize manga & comic libraries.**
+**Local-first Windows (x64) & Linux (x86_64) desktop suite to audit, organize, clean, tag, and optimize manga & comic libraries.**
 
 [![License: GPL-3.0](https://img.shields.io/badge/License-GPL--3.0-purple.svg)](LICENSE)
-[![Platform: Windows x64](https://img.shields.io/badge/Platform-Windows%20x64-blue.svg)](https://github.com/Luan7sn/PageVault/releases)
+[![Platforms: Windows x64 | Linux x86_64](https://img.shields.io/badge/Platforms-Windows%20x64%20%7C%20Linux%20x86__64-blue.svg)](https://github.com/Luan7sn/PageVault/releases)
 [![CI](https://github.com/Luan7sn/PageVault/actions/workflows/ci.yml/badge.svg)](https://github.com/Luan7sn/PageVault/actions/workflows/ci.yml)
 [![Release](https://github.com/Luan7sn/PageVault/actions/workflows/release.yml/badge.svg)](https://github.com/Luan7sn/PageVault/actions/workflows/release.yml)
 [![Ko-fi](https://img.shields.io/badge/Support-Ko--fi-ff5e5b.svg)](https://ko-fi.com/luan7sn)
@@ -15,7 +15,7 @@ PageVault is built with **Tauri 2 + Rust + Vue 3 + TypeScript** for collectors, 
 
 - **100% Free & Open-Source (GNU GPL-3.0):** No DRM, no paywalls, no feature locks, no telemetry.
 - **100% Offline & Local-First:** All scanning, hashing, extraction, optimization, and `.cbz` packing run locally on your machine. Network requests occur only when you explicitly click a metadata lookup button.
-- **Non-Destructive by Design:** Your original `Library` folder is never overwritten; optimized output goes to a separate `Optimized` folder, and user-initiated cleanups default to the **Windows Recycle Bin**.
+- **Non-Destructive by Design:** Your original `Library` folder is never overwritten; optimized output goes to a separate `Optimized` folder, and user-initiated cleanups default to the **system Recycle Bin / Trash**.
 
 ---
 
@@ -83,22 +83,42 @@ Out of the box, PageVault includes only mainstream metadata providers:
 - **MangaDex** (REST)
 - **MangaUpdates**
 
-Additional or specialized metadata extractors live outside the core app as optional declarative plugins in `%APPDATA%\PageVault\plugins` (each in its own subfolder with a `manifest.json`) and can be toggled on/off under **Settings → Modules**.
+Additional or specialized metadata extractors live outside the core app as optional declarative plugins (`%APPDATA%\PageVault\plugins` on Windows, `~/.local/share/PageVault/plugins` on Linux; each in its own subfolder with a `manifest.json`) and can be toggled on/off under **Settings → Modules**.
 
 ---
 
-## Installation & Verification (Windows x64)
+## Installation & Verification (Windows x64 & Linux x86_64)
 
 Download the latest release from **[GitHub Releases](https://github.com/Luan7sn/PageVault/releases)** or **[itch.io ($0+)](https://luan7sn.itch.io/pagevault)**:
+
+### Windows (x64)
 
 1. **NSIS Installer (`PageVault_*_x64-setup.exe`)** — Standard per-user Windows installer (English & Portuguese BR).
 2. **MSI Installer (`PageVault_*_x64_en-US.msi`)** — Windows Installer package.
 3. **Portable (`PageVault-v1.0.0-windows-x64-portable.zip`)** — Extract anywhere and run `pagevault.exe` (`avifenc.exe` and `cjxl.exe` are included alongside it).
 
+### Linux (x86_64)
+
+1. **AppImage (`PageVault_*.AppImage`)** — Portable Linux bundle (`avifenc` and `cjxl` included):
+   ```bash
+   chmod +x PageVault_*.AppImage
+   ./PageVault_*.AppImage
+   ```
+2. **Debian / Ubuntu (`.deb`)** — `sudo apt install ./PageVault_*_amd64.deb`
+3. **Fedora / openSUSE / RHEL (`.rpm`)** — `sudo dnf install ./PageVault-*.x86_64.rpm`
+
+> **Linux Wayland + Nvidia note:** If the WebKitGTK window renders blank on some Nvidia/Wayland setups, launch with `WEBKIT_DISABLE_DMABUF_RENDERER=1 ./PageVault_*.AppImage` (or `pagevault`).
+
 ### Verify Download Integrity (`SHA256SUMS.txt`)
 
+**Windows (PowerShell):**
 ```powershell
 Get-FileHash .\PageVault-v1.0.0-windows-x64-portable.zip -Algorithm SHA256
+```
+
+**Linux (bash):**
+```bash
+sha256sum -c SHA256SUMS.txt --ignore-missing
 ```
 
 Compare the output against the corresponding entry in `SHA256SUMS.txt` attached to the GitHub Release.
@@ -109,13 +129,13 @@ Compare the output against the corresponding entry in `SHA256SUMS.txt` attached 
 
 ### Default Folders
 
-| Folder | Default Path |
-|---|---|
-| **Inbox** | `Documents\PageVault\Inbox` |
-| **Library** | `Documents\PageVault\Library` |
-| **Optimized** | `Documents\PageVault\Optimized` |
-| **Settings** | `%APPDATA%\com.luans.pagevault\settings.json` |
-| **Logs** | `%LOCALAPPDATA%\com.luans.pagevault\logs` |
+| Folder | Windows | Linux |
+|---|---|---|
+| **Inbox** | `Documents\PageVault\Inbox` | `~/Documents/PageVault/Inbox` |
+| **Library** | `Documents\PageVault\Library` | `~/Documents/PageVault/Library` |
+| **Optimized** | `Documents\PageVault\Optimized` | `~/Documents/PageVault/Optimized` |
+| **Settings** | `%APPDATA%\com.luans.pagevault\settings.json` | `~/.config/com.luans.pagevault/settings.json` |
+| **Logs** | `%LOCALAPPDATA%\com.luans.pagevault\logs` | `~/.local/share/com.luans.pagevault/logs` |
 
 The default `Inbox`, `Library`, and `Optimized` folders are created automatically on first launch unless customized in Settings.
 
@@ -127,16 +147,25 @@ The default `Inbox`, `Library`, and `Optimized` folders are created automaticall
 
 - **Node.js** 20+
 - **Rust** 1.95+ (`rustup default stable`)
-- **MSVC Build Tools** (Visual Studio Build Tools with C++ workload)
-- **WebView2** (pre-installed on Windows 10/11)
+- **Windows:** MSVC Build Tools (Visual Studio Build Tools with C++ workload) and WebView2 (pre-installed on Windows 10/11)
+- **Linux (Ubuntu/Debian):** `libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev patchelf build-essential libssl-dev pkg-config curl jq unzip lzip cmake ninja-build nasm`
 
 ### Commands
 
+**Windows (PowerShell):**
 ```powershell
 npm install
 npm run tauri dev                  # Start Vite + Tauri dev window
 npm run tauri build                # Build release binary + NSIS/MSI installers
 powershell -ExecutionPolicy Bypass -File scripts/build-portable.ps1
+```
+
+**Linux (bash):**
+```bash
+npm install
+bash scripts/fetch-linux-sidecars.sh   # Fetch/build static cjxl & avifenc sidecars
+npm run tauri dev                      # Start Vite + Tauri dev window
+npm run tauri build -- --bundles deb,rpm,appimage
 ```
 
 ---

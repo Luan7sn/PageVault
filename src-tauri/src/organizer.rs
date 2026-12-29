@@ -185,15 +185,27 @@ fn copy_dir_all(source: &Path, destination: &Path) -> std::io::Result<()> {
     Ok(())
 }
 
+fn is_cross_device_error(error: &std::io::Error) -> bool {
+    if error.kind() == std::io::ErrorKind::CrossesDevices {
+        return true;
+    }
+    // Windows ERROR_NOT_SAME_DEVICE is 17; on Linux 17 is EEXIST.
+    #[cfg(windows)]
+    {
+        error.raw_os_error() == Some(17)
+    }
+    #[cfg(not(windows))]
+    {
+        false
+    }
+}
+
 /// Moves a folder, falling back to recursive copy + delete when `source` and
 /// `destination` live on different drives or filesystems.
 fn move_folder(source: &Path, destination: &Path) -> std::io::Result<()> {
     match fs::rename(source, destination) {
         Ok(()) => Ok(()),
-        Err(error)
-            if error.kind() == std::io::ErrorKind::CrossesDevices
-                || error.raw_os_error() == Some(17) =>
-        {
+        Err(error) if is_cross_device_error(&error) => {
             if let Err(copy_error) = copy_dir_all(source, destination) {
                 let _ = fs::remove_dir_all(destination);
                 return Err(copy_error);
@@ -814,6 +826,15 @@ fn organize_series_folder(folder_path: &Path, mode: ChapterNamingMode) -> Result
 mod tests {
     use super::*;
     use crate::fs_utils::fixture;
+
+    #[test]
+    fn detects_cross_device_errors_safely_across_platforms() {
+        let cross_dev = std::io::Error::from(std::io::ErrorKind::CrossesDevices);
+        assert!(is_cross_device_error(&cross_dev));
+
+        let already_exists = std::io::Error::from(std::io::ErrorKind::AlreadyExists);
+        assert!(!is_cross_device_error(&already_exists));
+    }
 
     #[test]
     fn natural_sort_picks_page_2_before_page_10_as_cover() {

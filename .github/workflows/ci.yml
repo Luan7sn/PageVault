@@ -61,3 +61,74 @@ jobs:
 
       - name: Run Rust clippy lints
         run: cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
+
+  verify-linux:
+    name: Verify (Linux x86_64)
+    runs-on: ubuntu-22.04
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Linux system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libwebkit2gtk-4.1-dev \
+            libgtk-3-dev \
+            libayatana-appindicator3-dev \
+            librsvg2-dev \
+            patchelf \
+            build-essential \
+            libssl-dev \
+            pkg-config \
+            curl \
+            jq \
+            unzip \
+            lzip \
+            cmake \
+            ninja-build \
+            nasm
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Setup Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+
+      - name: Rust cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri -> target
+
+      - name: Cache Linux sidecar binaries
+        uses: actions/cache@v4
+        with:
+          path: |
+            src-tauri/binaries/avifenc-x86_64-unknown-linux-gnu
+            src-tauri/binaries/cjxl-x86_64-unknown-linux-gnu
+          key: linux-sidecars-ubuntu-22.04-v1.4.2-v0.13.0-${{ hashFiles('scripts/fetch-linux-sidecars.sh') }}
+
+      - name: Fetch or build Linux sidecar binaries
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: bash scripts/fetch-linux-sidecars.sh
+
+      - name: Install npm dependencies
+        run: npm ci
+
+      - name: Run frontend tests (Vitest)
+        run: npm test
+
+      - name: Typecheck & build frontend
+        run: npm run build
+
+      - name: Run Rust unit tests
+        run: cargo test --manifest-path src-tauri/Cargo.toml
+
+      - name: Run Rust clippy lints
+        run: cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings

@@ -209,21 +209,7 @@ pub(crate) fn clear_logs_in_dir(log_dir: &Path) -> Result<(), String> {
 }
 
 pub(crate) fn open_logs_directory(log_dir: &Path) -> Result<String, String> {
-    fs::create_dir_all(log_dir)
-        .map_err(|e| format!("Failed to create logs directory: {}", e))?;
-
-    #[cfg(target_os = "windows")]
-    {
-        use std::os::windows::process::CommandExt;
-        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
-        std::process::Command::new("explorer")
-            .arg(log_dir)
-            .creation_flags(CREATE_NO_WINDOW)
-            .spawn()
-            .map_err(|e| format!("Failed to open logs folder: {}", e))?;
-    }
-
-    Ok(log_dir.to_string_lossy().to_string())
+    crate::fs_utils::open_directory_in_file_manager(log_dir, "logs")
 }
 
 #[cfg(test)]
