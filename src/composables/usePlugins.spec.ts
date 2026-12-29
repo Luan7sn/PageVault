@@ -25,7 +25,7 @@ const baseSettings = {
   language: 'en' as const,
   theme: 'dark' as const,
   metadataTarget: 'mihon' as const,
-  enabledModules: ['nsfw-metadata'],
+  enabledModules: ['community-metadata'],
   hideSupportLinks: false
 }
 
@@ -44,19 +44,19 @@ describe('usePlugins', () => {
           plugins: [
             {
               manifest: {
-                id: 'nsfw-metadata',
-                name: 'NSFW',
+                id: 'community-metadata',
+                name: 'Community',
                 version: '1.0.0',
-                description: 'NSFW plugin',
-                category: 'nsfw',
+                description: 'Community plugin',
+                category: 'community',
                 providers: []
               },
               tagRules: {
-                validTags: ['ahegao'],
-                invalidTags: ['socks'],
-                substitutions: [['busty', 'big breasts']]
+                validTags: ['adventure'],
+                invalidTags: ['draft'],
+                substitutions: [['scifi', 'sci-fi']]
               },
-              pluginDir: 'C:/AppData/PageVault/plugins/nsfw-metadata'
+              pluginDir: 'C:/AppData/PageVault/plugins/community-metadata'
             },
             {
               manifest: {
@@ -85,7 +85,7 @@ describe('usePlugins', () => {
     await loadPlugins()
 
     expect(plugins.value).toHaveLength(2)
-    expect(enabledPlugins.value.map(p => p.manifest.id)).toEqual(['nsfw-metadata'])
-    expect(activeTagRules.value?.validTags).toEqual(['ahegao'])
+    expect(enabledPlugins.value.map(p => p.manifest.id)).toEqual(['community-metadata'])
+    expect(activeTagRules.value?.validTags).toEqual(['adventure'])
   })
 })

@@ -52,15 +52,15 @@ describe('SettingsModal', () => {
           plugins: [
             {
               manifest: {
-                id: 'nsfw-metadata',
-                name: 'NSFW Doujinshi Metadata',
+                id: 'community-metadata',
+                name: 'Community Metadata',
                 version: '1.0.0',
                 description: 'Optional extractors',
-                category: 'nsfw',
-                providers: [{ id: 'ehentai', name: 'E-Hentai', hosts: [], urlPattern: '', mapping: {} }]
+                category: 'community',
+                providers: [{ id: 'catalog-a', name: 'Catalog A', hosts: [], urlPattern: '', mapping: {} }]
               },
               tagRules: null,
-              pluginDir: 'C:/AppData/PageVault/plugins/nsfw-metadata'
+              pluginDir: 'C:/AppData/PageVault/plugins/community-metadata'
             }
           ]
         })
@@ -89,21 +89,21 @@ describe('SettingsModal', () => {
     expect(useTheme().theme.value).toBe('light')
     expect(document.documentElement.dataset.theme).toBe('light')
 
-    // Module switch -> enable nsfw-metadata
-    const moduleSwitch = wrapper.get('button[role="switch"][aria-label="NSFW Doujinshi Metadata"]')
+    // Module switch -> enable community-metadata
+    const moduleSwitch = wrapper.get('button[role="switch"][aria-label="Community Metadata"]')
     await moduleSwitch.trigger('click')
     await flushPromises()
     expect(invoke).toHaveBeenCalledWith(
       'save_settings',
       expect.objectContaining({
         settings: expect.objectContaining({
-          enabledModules: ['nsfw-metadata'],
+          enabledModules: ['community-metadata'],
           theme: 'light',
           language: 'pt-BR'
         })
       })
     )
-    expect(wrapper.get('button[role="switch"][aria-label="NSFW Doujinshi Metadata"]').attributes('aria-checked')).toBe('true')
+    expect(wrapper.get('button[role="switch"][aria-label="Community Metadata"]').attributes('aria-checked')).toBe('true')
   })
 
   it('toggles hideSupportLinks and persists it via save_settings', async () => {

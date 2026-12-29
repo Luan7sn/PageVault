@@ -58,7 +58,7 @@ fn measurement_folders(library: &Path, default: usize) -> usize {
 
 /// The folders a measurement samples: `wanted` of them spread over the whole
 /// library instead of the first ones. The alphabetical order puts the same handful
-/// of doujinshi first on every run, and their pages are not representative of the
+/// of series first on every run, and their pages are not representative of the
 /// rest: the first folders of the library this measurement was written on hold
 /// pages much wider than the library average, which is exactly what the width cap
 /// decides about.
@@ -387,7 +387,7 @@ const MEASURED_PAGES_PER_FORMAT: usize = 2;
 
 /// Folders the harness walks to pick its pages: more than the savings
 /// measurement, because the encoder choices are compared and a wider sample
-/// keeps one heavy doujinshi from deciding the ranking on its own.
+/// keeps one heavy series from deciding the ranking on its own.
 const MEASURED_FOLDERS: usize = 6;
 
 /// Pages measured: up to [`MEASURED_PAGES_PER_FORMAT`] of every format the
@@ -1838,7 +1838,7 @@ fn measures_the_codec_comparison() {
 /// pipeline on the series in `Library`.
 ///
 /// Set `MIHON_SAMPLE_PAGES=0` to run across every convertible page in the
-/// library (default: 18 stratified pages across all doujinshi folders).
+/// library (default: 18 stratified pages across all series folders).
 ///
 /// ```text
 /// cargo test measures_max_effort_codec_comparison -- --ignored --nocapture
@@ -1857,7 +1857,7 @@ fn measures_max_effort_codec_comparison() {
     let mut folders = directory_entries(&library).unwrap_or_default();
     folders.sort();
     if folders.is_empty() {
-        println!("no doujinshi folders found in {}", library.display());
+        println!("no series folders found in {}", library.display());
         return;
     }
 
@@ -1914,7 +1914,7 @@ fn measures_max_effort_codec_comparison() {
     let source_total: u64 = sample.iter().map(|p| size_of(p)).sum();
 
     println!(
-        "library: {} ({} doujinshi, {} convertible pages total)\n\
+        "library: {} ({} series, {} convertible pages total)\n\
          sample: {} page(s) ({:.2} MiB), cap {} px, {} rayon thread(s)",
         library.display(),
         folders.len(),

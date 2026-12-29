@@ -67,7 +67,7 @@ const PROGRESS_INTERVAL_MS: u64 = 100;
 
 const OPTIMIZE_EVENT: &str = "optimize-progress";
 
-/// The files one doujinshi still has to process, under the name of its folder.
+/// The files one series still has to process, under the name of its folder.
 pub(crate) type FolderTasks = (String, Vec<(PathBuf, PathBuf)>);
 
 /// Pre-resolved encoder state constructed once before the parallel loop.
@@ -201,7 +201,7 @@ where
             let done = processed.fetch_add(1, Ordering::Relaxed) + 1;
             on_progress(done, source);
 
-            // The last file of a doujinshi marks it as finished: that is the line a run
+            // The last file of a series marks it as finished: that is the line a run
             // interrupted later on reads before starting over.
             if remaining[*index].fetch_sub(1, Ordering::Relaxed) == 1 {
                 done_log.record(&per_folder[*index].0);
@@ -258,7 +258,7 @@ pub(crate) fn optimize(app: AppHandle, cancel: Arc<AtomicBool>) -> Result<String
     }
 
     let already_optimized = current_optimized_folders(&settings, &options)?;
-    // Doujinshi a run that was interrupted had already finished: rebuilding them
+    // Series a run that was interrupted had already finished: rebuilding them
     // would throw hours of work away.
     let finished = read_done_folders(&optimized_path, &options);
 
@@ -456,7 +456,7 @@ pub(crate) fn optimize(app: AppHandle, cancel: Arc<AtomicBool>) -> Result<String
         task_total,
     );
 
-    // Every doujinshi is written and packed, so the resume log has nothing left to
+    // Every series is written and packed, so the resume log has nothing left to
     // say: the policy marker written below is what the next run reads.
     done_log.discard();
 
@@ -969,7 +969,7 @@ pub(crate) fn process_file(
     }
 
     // Every message carries the full path: it is the only trace a failure leaves,
-    // and a bare `002.png` would not tell which doujinshi gave the problem.
+    // and a bare `002.png` would not tell which series gave the problem.
     let image = if is_webp {
         match webp_bytes.as_deref().and_then(decode_webp_bytes) {
             Some(image) => image,

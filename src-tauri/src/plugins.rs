@@ -580,7 +580,7 @@ mod tests {
               "name": "Demo Plugin",
               "version": "1.0.0",
               "description": "Demo",
-              "category": "nsfw",
+              "category": "community",
               "providers": [{{
                 "id": "demo",
                 "name": "Demo Provider",
@@ -710,8 +710,8 @@ mod tests {
         let err = rt.block_on(fetch_plugin_metadata_from_dir(
             &root,
             &[],
-            "nsfw-metadata",
-            "ehentai",
+            "community-metadata",
+            "catalog-a",
             &[vec!["123".into(), "abc".into()]],
         ));
         assert!(err.is_err());

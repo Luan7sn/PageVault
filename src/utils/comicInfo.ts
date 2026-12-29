@@ -7,10 +7,9 @@ export const COMIC_INFO_FILE_NAME = 'ComicInfo.xml'
 
 /**
  * Line separator used when writing the ComicInfo document.
- * The reference fixture (`src/utils/__fixtures__/ComicInfo.xml`) uses Windows line
- * endings, so the generated file stays byte-identical to it.
+ * Uses LF (`\n`) consistently across Windows, Linux, and mobile/server readers.
  */
-export const LINE_SEPARATOR = '\r\n'
+export const LINE_SEPARATOR = '\n'
 
 /**
  * Statuses accepted by the Mihon local source.

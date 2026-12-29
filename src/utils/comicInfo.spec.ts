@@ -20,15 +20,15 @@ const CURRENT_DIR =
 const REFERENCE_FILE = resolve(CURRENT_DIR, '__fixtures__/ComicInfo.xml')
 
 const referenceEntry: TachiyomiEntry = {
-  title: 'Arora Girls Surprise',
-  artists: 'hayashi',
-  groups: 'service heaven',
-  parodies: 'pokemon',
-  characters: 'mallow, lillie, lana',
-  url: 'https://exhentai.org/g/1051570/958ac96a85/',
-  tags: 'x-ray, ahegao, bikini, dark skin, group, harem, lolicon, mind break, mind control, nakadashi, oppai loli, petplay, swimsuit, uncensored',
+  title: 'Starlight Chronicles',
+  artists: 'Aoi Sato',
+  groups: 'Northwind Studio',
+  parodies: 'starlight universe',
+  characters: 'sora, ren, hana',
+  url: 'https://example.com/series/starlight-chronicles',
+  tags: 'action, adventure, fantasy, mystery, sci-fi',
   languages: 'english',
-  pages: '23',
+  pages: '24',
   status: 'Completed'
 }
 
@@ -37,14 +37,14 @@ const referenceEntry: TachiyomiEntry = {
 const expectedReferenceXml = [
   "<?xml version='1.0' encoding='UTF-8'?>",
   '<ComicInfo xmlns:xs="http://www.w3.org/2001/XMLSchema">',
-  '  <Series>Arora Girls Surprise</Series>',
-  '  <Writer>hayashi</Writer>',
-  '  <Penciller>service heaven</Penciller>',
-  '  <Genre>Parodies: pokemon, Characters: lana, Characters: lillie, Characters: mallow, Tags: ahegao, Tags: bikini, Tags: dark skin, Tags: group, Tags: harem, Tags: lolicon, Tags: mind break, Tags: mind control, Tags: nakadashi, Tags: oppai loli, Tags: petplay, Tags: swimsuit, Tags: uncensored, Tags: x-ray, Artists: hayashi, Groups: service heaven, Languages: english, Pages: 23</Genre>',
-  '  <Web>https://exhentai.org/g/1051570/958ac96a85/</Web>',
+  '  <Series>Starlight Chronicles</Series>',
+  '  <Writer>Aoi Sato</Writer>',
+  '  <Penciller>Northwind Studio</Penciller>',
+  '  <Genre>Parodies: starlight universe, Characters: hana, Characters: ren, Characters: sora, Tags: action, Tags: adventure, Tags: fantasy, Tags: mystery, Tags: sci-fi, Artists: Aoi Sato, Groups: Northwind Studio, Languages: english, Pages: 24</Genre>',
+  '  <Web>https://example.com/series/starlight-chronicles</Web>',
   '  <xs:PublishingStatusTachiyomi>Completed</xs:PublishingStatusTachiyomi>',
   '</ComicInfo>'
-].join('\r\n')
+].join('\n')
 
 describe('buildComicInfoXml', () => {
   it('keeps the exact format of the reference file', () => {
@@ -53,7 +53,8 @@ describe('buildComicInfoXml', () => {
 
   it('matches the ComicInfo.xml used as the reference fixture', () => {
     expect(existsSync(REFERENCE_FILE)).toBe(true)
-    expect(buildComicInfoXml(referenceEntry)).toBe(readFileSync(REFERENCE_FILE, 'utf8'))
+    const fixtureContent = readFileSync(REFERENCE_FILE, 'utf8').replace(/\r\n/g, '\n')
+    expect(buildComicInfoXml(referenceEntry)).toBe(fixtureContent)
   })
 
   it('omits the Web element when there is no url', () => {
@@ -100,8 +101,8 @@ describe('splitList', () => {
 
 describe('mergeList', () => {
   it('appends the new values, keeping the field sorted and unique', () => {
-    expect(mergeList('hayashi, service heaven', ['new artist', 'hayashi'])).toBe(
-      'hayashi, new artist, service heaven'
+    expect(mergeList('Aoi Sato, Northwind Studio', ['Kenji Mori', 'Aoi Sato'])).toBe(
+      'Aoi Sato, Kenji Mori, Northwind Studio'
     )
   })
 
@@ -116,11 +117,11 @@ describe('mergeList', () => {
 
 describe('parseGenre', () => {
   it('ignores malformed entries instead of throwing', () => {
-    const parsed = parseGenre('Parodies: pokemon, Broken, Tags: group, Pages: 23')
+    const parsed = parseGenre('Parodies: starlight universe, Broken, Tags: action, Pages: 24')
 
-    expect(parsed.parodies).toBe('pokemon')
-    expect(parsed.tags).toBe('group')
-    expect(parsed.pages).toBe('23')
+    expect(parsed.parodies).toBe('starlight universe')
+    expect(parsed.tags).toBe('action')
+    expect(parsed.pages).toBe('24')
   })
 
   it('keeps colons inside the value', () => {
@@ -133,16 +134,16 @@ describe('parseComicInfoXml', () => {
     const parsed = parseComicInfoXml(expectedReferenceXml)
 
     expect(parsed).not.toBeNull()
-    expect(parsed?.title).toBe('Arora Girls Surprise')
-    expect(parsed?.artists).toBe('hayashi')
-    expect(parsed?.groups).toBe('service heaven')
-    expect(parsed?.url).toBe('https://exhentai.org/g/1051570/958ac96a85/')
+    expect(parsed?.title).toBe('Starlight Chronicles')
+    expect(parsed?.artists).toBe('Aoi Sato')
+    expect(parsed?.groups).toBe('Northwind Studio')
+    expect(parsed?.url).toBe('https://example.com/series/starlight-chronicles')
     expect(parsed?.status).toBe('Completed')
-    expect(parsed?.parodies).toBe('pokemon')
-    expect(parsed?.characters).toBe('lana, lillie, mallow')
+    expect(parsed?.parodies).toBe('starlight universe')
+    expect(parsed?.characters).toBe('hana, ren, sora')
     expect(parsed?.languages).toBe('english')
-    expect(parsed?.pages).toBe('23')
-    expect(parsed?.tags).toContain('x-ray')
+    expect(parsed?.pages).toBe('24')
+    expect(parsed?.tags).toContain('fantasy')
   })
 
   it('writes and parses Summary only when non-empty, preserving fixture identity when absent', () => {

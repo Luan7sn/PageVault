@@ -812,22 +812,22 @@ mod tests {
         let mut s = default_settings_fields();
         s.theme = ThemeMode::Light;
         s.metadata_target = MetadataTarget::Hybrid;
-        s.enabled_modules = vec!["nsfw-metadata".to_string()];
+        s.enabled_modules = vec!["community-metadata".to_string()];
 
         let json = serde_json::to_string(&s).unwrap();
         assert!(json.contains("\"theme\":\"light\""));
         assert!(json.contains("\"metadataTarget\":\"hybrid\""));
-        assert!(json.contains("\"enabledModules\":[\"nsfw-metadata\"]"));
+        assert!(json.contains("\"enabledModules\":[\"community-metadata\"]"));
 
         let fallback: Settings = serde_json::from_str(
-            r#"{"theme":"sepia","metadataTarget":"calibre","enabledModules":[" Nsfw-Metadata ","bad/id","nsfw-metadata",""]}"#,
+            r#"{"theme":"sepia","metadataTarget":"calibre","enabledModules":[" Community-Metadata ","bad/id","community-metadata",""]}"#,
         )
         .unwrap();
         assert_eq!(fallback.theme, ThemeMode::Dark);
         assert_eq!(fallback.metadata_target, MetadataTarget::Mihon);
         assert_eq!(
             sanitize_enabled_modules(fallback.enabled_modules),
-            vec!["nsfw-metadata".to_string()]
+            vec!["community-metadata".to_string()]
         );
     }
 

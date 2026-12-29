@@ -47,7 +47,7 @@ describe('useOperationState', () => {
     expect(runningOperation.value).toBe('organize')
     expect(progressMessage.value).toBe('Starting...')
 
-    release('Organized 2 doujinshi')
+    release('Organized 2 series')
     await finished
 
     expect(runningOperation.value).toBeNull()
@@ -55,7 +55,7 @@ describe('useOperationState', () => {
     expect(takeOperationResult()).toEqual({
       operation: 'organize',
       ok: true,
-      message: 'Organized 2 doujinshi'
+      message: 'Organized 2 series'
     })
     expect(takeOperationResult()).toBeNull()
   })

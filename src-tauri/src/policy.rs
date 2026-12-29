@@ -188,7 +188,7 @@ pub(crate) fn read_done_folders(
         .collect()
 }
 
-/// Log of the doujinshi a run has finished, appended the moment the last file of a
+/// Log of the series a run has finished, appended the moment the last file of a
 /// folder is written. That is what makes a run interrupted halfway resumable: the
 /// next run reads the list and only does what is missing.
 pub(crate) struct DoneLog {
@@ -471,7 +471,7 @@ mod tests {
         let optimized = source.parent().unwrap().join("optimized");
         let options = options();
 
-        // A run that ended after two doujinshi left these two lines behind.
+        // A run that ended after two series left these two lines behind.
         let log = open_done_log(&optimized, &options).unwrap();
 
         log.record("First");

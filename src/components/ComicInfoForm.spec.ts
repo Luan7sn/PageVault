@@ -49,19 +49,19 @@ const baseSettings = {
 }
 
 const series: SeriesInfo = {
-  name: 'Arora Girls Surprise',
-  path: 'C:/PageVault/Library/Arora Girls Surprise',
+  name: 'Starlight Chronicles',
+  path: 'C:/PageVault/Library/Starlight Chronicles',
   chapters: [
     {
       name: 'Chapter 1',
-      path: 'C:/PageVault/Library/Arora Girls Surprise/Chapter 1',
+      path: 'C:/PageVault/Library/Starlight Chronicles/Chapter 1',
       pageCount: 2
     }
   ],
-  coverPath: 'C:/PageVault/Library/Arora Girls Surprise/cover.webp',
-  totalPages: 30,
+  coverPath: 'C:/PageVault/Library/Starlight Chronicles/cover.webp',
+  totalPages: 24,
   hasExistingXml: true,
-  existingXmlPath: 'C:/PageVault/Library/Arora Girls Surprise/ComicInfo.xml'
+  existingXmlPath: 'C:/PageVault/Library/Starlight Chronicles/ComicInfo.xml'
 }
 
 describe('ComicInfoForm', () => {
@@ -90,14 +90,14 @@ describe('ComicInfoForm', () => {
     await flushPromises()
 
     expect(invoke).toHaveBeenCalledWith('read_comic_info', { path: series.existingXmlPath })
-    expect(wrapper.get<HTMLInputElement>('#title').element.value).toBe('Arora Girls Surprise')
-    expect(wrapper.get<HTMLInputElement>('#artists').element.value).toBe('hayashi')
-    expect(wrapper.get<HTMLInputElement>('#groups').element.value).toBe('service heaven')
-    expect(wrapper.get<HTMLInputElement>('#url-input').element.value).toBe('https://exhentai.org/g/1051570/958ac96a85/')
+    expect(wrapper.get<HTMLInputElement>('#title').element.value).toBe('Starlight Chronicles')
+    expect(wrapper.get<HTMLInputElement>('#artists').element.value).toBe('Aoi Sato')
+    expect(wrapper.get<HTMLInputElement>('#groups').element.value).toBe('Northwind Studio')
+    expect(wrapper.get<HTMLInputElement>('#url-input').element.value).toBe('https://example.com/series/starlight-chronicles')
     expect(wrapper.get<HTMLSelectElement>('#status').element.value).toBe('Completed')
     expect(wrapper.get<HTMLInputElement>('#languages-input').element.value).toBe('english')
-    expect(wrapper.get<HTMLTextAreaElement>('#tags-input').element.value).toContain('ahegao')
-    expect(wrapper.get<HTMLInputElement>('#pages-input').element.value).toBe('23')
+    expect(wrapper.get<HTMLTextAreaElement>('#tags-input').element.value).toContain('fantasy')
+    expect(wrapper.get<HTMLInputElement>('#pages-input').element.value).toBe('24')
   })
 
   it('opens View Tags modal showing tags sorted alphabetically in a grid', async () => {
@@ -162,7 +162,7 @@ describe('ComicInfoForm', () => {
 
     expect(invoke).toHaveBeenCalledWith('write_series_metadata', {
       seriesPath: series.path,
-      content: expect.stringContaining('<Series>Arora Girls Surprise</Series>'),
+      content: expect.stringContaining('<Series>Starlight Chronicles</Series>'),
       target: 'mihon'
     })
   })
