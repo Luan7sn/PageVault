@@ -1624,10 +1624,16 @@ impl Drop for TempFileGuard {
 }
 
 fn new_command_no_window(program: &Path) -> Command {
-    let mut cmd = Command::new(program);
     #[cfg(windows)]
-    cmd.creation_flags(CREATE_NO_WINDOW);
-    cmd
+    {
+        let mut cmd = Command::new(program);
+        cmd.creation_flags(CREATE_NO_WINDOW);
+        cmd
+    }
+    #[cfg(not(windows))]
+    {
+        Command::new(program)
+    }
 }
 
 fn verify_sidecar(path: &Path) -> bool {
