@@ -1,5 +1,5 @@
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Deserializer, Serialize};
 use tauri::{AppHandle, Manager};
@@ -514,6 +514,49 @@ pub fn load(app: &AppHandle) -> Settings {
     }
 }
 
+fn create_matching_default_folders(
+    settings: &Settings,
+    defaults: &Settings,
+) -> Vec<(PathBuf, String)> {
+    let mut failures = Vec::new();
+    let pairs = [
+        (&settings.organizer_path, &defaults.organizer_path),
+        (&settings.library_path, &defaults.library_path),
+        (&settings.optimized_path, &defaults.optimized_path),
+    ];
+
+    for (configured, default) in pairs {
+        let configured = configured.trim();
+        let default = default.trim();
+        if default.is_empty() || !configured.eq_ignore_ascii_case(default) {
+            continue;
+        }
+
+        let path = Path::new(default);
+        if let Err(err) = fs::create_dir_all(path) {
+            failures.push((path.to_path_buf(), err.to_string()));
+        }
+    }
+
+    failures
+}
+
+/// Ensures the default `Documents/PageVault/{Inbox, Library, Optimized}` folders
+/// exist on disk when the user's settings still point to those default paths.
+/// Errors are logged and never abort app startup (e.g. Controlled Folder Access).
+pub fn ensure_default_folders(app: &AppHandle) {
+    let defaults = default_settings(app);
+    let current = load(app);
+
+    for (path, err) in create_matching_default_folders(&current, &defaults) {
+        log::warn!(
+            "Failed to create default folder '{}': {}",
+            path.display(),
+            err
+        );
+    }
+}
+
 /// Writes the settings to disk, returning the normalized values.
 pub fn save(app: &AppHandle, settings: Settings) -> Result<Settings, String> {
     let defaults = default_settings(app);
@@ -785,5 +828,88 @@ mod tests {
             sanitize_enabled_modules(fallback.enabled_modules),
             vec!["nsfw-metadata".to_string()]
         );
+    }
+
+    #[test]
+    fn creates_all_default_folders_when_settings_match_defaults() {
+        let root = std::env::temp_dir()
+            .join("pagevault-settings-tests")
+            .join("creates_all_default_folders");
+        let _ = fs::remove_dir_all(&root);
+
+        let defaults = Settings {
+            organizer_path: root.join("Inbox").to_string_lossy().to_string(),
+            library_path: root.join("Library").to_string_lossy().to_string(),
+            optimized_path: root.join("Optimized").to_string_lossy().to_string(),
+            ..default_settings_fields()
+        };
+
+        let failures = create_matching_default_folders(&defaults, &defaults);
+        assert!(failures.is_empty());
+        assert!(root.join("Inbox").is_dir());
+        assert!(root.join("Library").is_dir());
+        assert!(root.join("Optimized").is_dir());
+
+        // Second call is idempotent.
+        let second = create_matching_default_folders(&defaults, &defaults);
+        assert!(second.is_empty());
+
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn skips_customized_paths_without_recreating_unused_defaults() {
+        let root = std::env::temp_dir()
+            .join("pagevault-settings-tests")
+            .join("skips_customized_paths");
+        let _ = fs::remove_dir_all(&root);
+
+        let defaults = Settings {
+            organizer_path: root.join("Inbox").to_string_lossy().to_string(),
+            library_path: root.join("Library").to_string_lossy().to_string(),
+            optimized_path: root.join("Optimized").to_string_lossy().to_string(),
+            ..default_settings_fields()
+        };
+
+        let current = Settings {
+            library_path: root.join("CustomLibrary").to_string_lossy().to_string(),
+            ..defaults.clone()
+        };
+
+        let failures = create_matching_default_folders(&current, &defaults);
+        assert!(failures.is_empty());
+        assert!(root.join("Inbox").is_dir());
+        assert!(root.join("Optimized").is_dir());
+        assert!(!root.join("Library").exists());
+        assert!(!root.join("CustomLibrary").exists());
+
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn reports_error_when_default_folder_cannot_be_created() {
+        let root = std::env::temp_dir()
+            .join("pagevault-settings-tests")
+            .join("reports_error");
+        let _ = fs::remove_dir_all(&root);
+        fs::create_dir_all(&root).unwrap();
+
+        let blocking_file = root.join("Inbox");
+        fs::write(&blocking_file, b"not a directory").unwrap();
+
+        let defaults = Settings {
+            organizer_path: blocking_file.to_string_lossy().to_string(),
+            library_path: root.join("Library").to_string_lossy().to_string(),
+            optimized_path: root.join("Optimized").to_string_lossy().to_string(),
+            ..default_settings_fields()
+        };
+
+        let failures = create_matching_default_folders(&defaults, &defaults);
+        assert_eq!(failures.len(), 1);
+        assert_eq!(failures[0].0, blocking_file);
+        assert!(root.join("Library").is_dir());
+        assert!(root.join("Optimized").is_dir());
+
+        let _ = fs::remove_dir_all(&root);
     }
 }

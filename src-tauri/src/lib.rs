@@ -72,6 +72,7 @@ pub fn run() {
                     .max_file_size(5 * 1024 * 1024)
                     .build(),
             )?;
+            settings::ensure_default_folders(app.handle());
             Ok(())
         })
         .run(tauri::generate_context!())

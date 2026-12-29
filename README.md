@@ -9,8 +9,6 @@
 [![Ko-fi](https://img.shields.io/badge/Support-Ko--fi-ff5e5b.svg)](https://ko-fi.com/luan7sn)
 [![GitHub Sponsors](https://img.shields.io/badge/Sponsor-GitHub-ea4aaa.svg)](https://github.com/sponsors/Luan7sn)
 
-[🇧🇷 Resumo em Português (PT-BR)](#-resumo-em-português-pt-br)
-
 ---
 
 PageVault is built with **Tauri 2 + Rust + Vue 3 + TypeScript** for collectors, self-hosters, and readers using **Mihon / Aniyomi**, **Komga**, **Kavita**, **Suwayomi**, e-readers, and `.cbz` apps.
@@ -119,6 +117,8 @@ Compare the output against the corresponding entry in `SHA256SUMS.txt` attached 
 | **Settings** | `%APPDATA%\com.luans.pagevault\settings.json` |
 | **Logs** | `%LOCALAPPDATA%\com.luans.pagevault\logs` |
 
+The default `Inbox`, `Library`, and `Optimized` folders are created automatically on first launch unless customized in Settings.
+
 ---
 
 ## Building from Source
@@ -159,20 +159,3 @@ PageVault is **100% Free & Open-Source under GNU GPL-3.0**. There are no locked 
 - To report a security issue, see [SECURITY.md](SECURITY.md).
 - Release history is tracked in [CHANGELOG.md](CHANGELOG.md).
 - Licensed under **GNU GPL-3.0 (`GPL-3.0-only`)** — see [LICENSE](LICENSE) and [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md).
-
----
-
-## 🇧🇷 Resumo em Português (PT-BR)
-
-O **PageVault** é uma suíte desktop *local-first* para **Windows (x64)** que audita, organiza, edita metadados e otimiza bibliotecas locais de mangás e quadrinhos para **Mihon / Aniyomi**, **Komga**, **Kavita**, **Suwayomi** e leitores de `.cbz`.
-
-### Fluxo Principal
-
-`Scan → Extrair (.zip/.cbz) → Organizar (Dry-Run) → Otimizar (WebP/AVIF/JXL) → Exportar .cbz`
-
-- **100% Gratuito e Open-Source (GNU GPL-3.0):** sem paywalls, DRM ou telemetria.
-- **100% Offline:** todo processamento ocorre localmente; requisições de rede só acontecem quando você solicita busca de metadados (**AniList**, **MangaDex**, **MangaUpdates**).
-- **Segurança:** arquivos originais na pasta `Library` nunca são sobrescritos, exclusões no **Extrator** e **Duplicate Finder** vão para a **Lixeira do Windows**, e há modo **Simulação (Dry-Run)**.
-- **Compatibilidade com Leitores:** escolha em **Configurações** entre `Mihon / Aniyomi` (`ComicInfo.xml` na pasta da série), `Komga / Kavita` (`ComicInfo.xml` embutido em cada `.cbz`) ou `Híbrido`. Também é possível exportar `.cbz` diretamente sem re-codificação ou redimensionamento.
-- **Presets & Simulador:** presets de 1 clique (`1600px Tablet`, `2400px Smartphone HiDPI`, `1440px E-Reader` com escala de cinza 8-bit, `Original`) e **Simulador de Economia** de 1 capítulo antes de converter a biblioteca inteira.
-- **Instalação:** baixe o instalador **NSIS** (`.exe` com suporte a Inglês e Português BR), **MSI** ou o pacote **Portable (`.zip`)** em [GitHub Releases](https://github.com/Luan7sn/PageVault/releases) ou [itch.io ($0+)](https://luan7sn.itch.io/pagevault). Por ser um binário open-source sem assinatura paga, o **Windows SmartScreen** pode exibir um aviso na primeira execução (*Mais informações → Executar assim mesmo*); confira o hash em `SHA256SUMS.txt`.
