@@ -84,13 +84,6 @@ onUnmounted(() => {
               <button
                 type="button"
                 class="btn btn-sm"
-                @click="openExternalUrl(SUPPORT_LINKS.githubSponsors)"
-              >
-                {{ t('support.githubSponsors') }}
-              </button>
-              <button
-                type="button"
-                class="btn btn-sm"
                 @click="openExternalUrl(SUPPORT_LINKS.itchIo)"
               >
                 {{ t('support.itchIo') }}

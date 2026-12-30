@@ -527,12 +527,11 @@ export const en = {
   'support.headerBtn': 'Support',
   'support.menuLabel': 'Voluntary support links',
   'support.kofi': 'Ko-fi',
-  'support.githubSponsors': 'GitHub Sponsors',
   'support.itchIo': 'itch.io ($0+)',
   'support.note': '100% Free & Open-Source (GPL-3.0). Voluntary support helps keep PageVault maintained.',
   'about.supportTitle': 'Support PageVault',
   'settings.general.hideSupportLinks': 'Hide voluntary support links',
-  'settings.general.hideSupportLinksHint': 'Hides Ko-fi and GitHub Sponsors links from the header, About dialog, and optimization summary.',
+  'settings.general.hideSupportLinksHint': 'Hides Ko-fi and itch.io links from the header, About dialog, and optimization summary.',
   'scanner.modal.optimizeSupportNote': 'PageVault saved {saved} ({percent}%) — if it helped, consider supporting the project:'
 } as const
 

@@ -645,27 +645,23 @@ mod tests {
     #[test]
     fn validate_external_url_accepts_allowlisted_https_urls() {
         assert_eq!(
-            validate_external_url("https://ko-fi.com/luan7sn").unwrap(),
-            "https://ko-fi.com/luan7sn"
-        );
-        assert_eq!(
-            validate_external_url("https://github.com/sponsors/Luan7sn").unwrap(),
-            "https://github.com/sponsors/Luan7sn"
+            validate_external_url("https://ko-fi.com/mirror7").unwrap(),
+            "https://ko-fi.com/mirror7"
         );
         assert_eq!(
             validate_external_url("https://github.com/Luan7sn/PageVault").unwrap(),
             "https://github.com/Luan7sn/PageVault"
         );
         assert_eq!(
-            validate_external_url("https://luan7sn.itch.io/pagevault").unwrap(),
-            "https://luan7sn.itch.io/pagevault"
+            validate_external_url("https://mirror7.itch.io/pagevault").unwrap(),
+            "https://mirror7.itch.io/pagevault"
         );
     }
 
     #[test]
     fn validate_external_url_rejects_disallowed_schemes_hosts_and_chars() {
         assert!(validate_external_url("").is_err());
-        assert!(validate_external_url("http://ko-fi.com/luan7sn").is_err());
+        assert!(validate_external_url("http://ko-fi.com/mirror7").is_err());
         assert!(validate_external_url("file:///C:/Windows/win.ini").is_err());
         assert!(validate_external_url("javascript:alert(1)").is_err());
         assert!(validate_external_url("https://evil.com").is_err());

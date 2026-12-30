@@ -13,9 +13,9 @@ describe('openExternalUrl', () => {
   })
 
   it('invokes open_external_url with the target URL', async () => {
-    await openExternalUrl('https://ko-fi.com/luan7sn')
+    await openExternalUrl('https://ko-fi.com/mirror7')
     expect(invoke).toHaveBeenCalledWith('open_external_url', {
-      url: 'https://ko-fi.com/luan7sn'
+      url: 'https://ko-fi.com/mirror7'
     })
   })
 })

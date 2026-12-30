@@ -378,14 +378,6 @@ onUnmounted(() => {
                 type="button"
                 role="menuitem"
                 class="w-full rounded px-2.5 py-1.5 text-left text-xs text-zinc-200 hover:bg-zinc-800/80 cursor-pointer"
-                @click="handleSupportLinkClick(SUPPORT_LINKS.githubSponsors)"
-              >
-                {{ t('support.githubSponsors') }}
-              </button>
-              <button
-                type="button"
-                role="menuitem"
-                class="w-full rounded px-2.5 py-1.5 text-left text-xs text-zinc-200 hover:bg-zinc-800/80 cursor-pointer"
                 @click="handleSupportLinkClick(SUPPORT_LINKS.itchIo)"
               >
                 {{ t('support.itchIo') }}

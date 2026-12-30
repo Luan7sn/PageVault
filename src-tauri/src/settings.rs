@@ -216,7 +216,7 @@ pub struct Settings {
     /// Enabled optional plugin IDs from `%APPDATA%\PageVault\plugins`.
     #[serde(default)]
     pub enabled_modules: Vec<String>,
-    /// Hides optional Ko-fi / GitHub Sponsors links and post-optimization gratitude prompts.
+    /// Hides optional Ko-fi / itch.io links and post-optimization gratitude prompts.
     #[serde(default)]
     pub hide_support_links: bool,
 }

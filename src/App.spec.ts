@@ -159,11 +159,15 @@ describe('App', () => {
     expect(wrapper.get('header').classes()).toContain('relative')
     expect(wrapper.get('header').classes()).toContain('z-30')
 
+    const menuText = wrapper.get('[data-testid="header-support-menu"]').text()
+    expect(menuText).toContain('itch.io ($0+)')
+    expect(menuText).not.toContain('GitHub Sponsors')
+
     const kofiBtn = wrapper.findAll('[data-testid="header-support-menu"] button').find(b => b.text() === 'Ko-fi')
     await kofiBtn?.trigger('click')
     await flushPromises()
 
-    expect(invoke).toHaveBeenCalledWith('open_external_url', { url: 'https://ko-fi.com/luan7sn' })
+    expect(invoke).toHaveBeenCalledWith('open_external_url', { url: 'https://ko-fi.com/mirror7' })
 
     await wrapper.get('[data-testid="settings-gear-btn"]').trigger('click')
     await flushPromises()

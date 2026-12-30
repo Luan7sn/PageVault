@@ -529,11 +529,10 @@ export const ptBR: Messages = {
   'support.headerBtn': 'Apoiar',
   'support.menuLabel': 'Links de apoio voluntário',
   'support.kofi': 'Ko-fi',
-  'support.githubSponsors': 'GitHub Sponsors',
   'support.itchIo': 'itch.io ($0+)',
   'support.note': '100% Gratuito e Open-Source (GPL-3.0). O apoio voluntário ajuda a manter o PageVault.',
   'about.supportTitle': 'Apoie o PageVault',
   'settings.general.hideSupportLinks': 'Ocultar links de apoio voluntário',
-  'settings.general.hideSupportLinksHint': 'Oculta os links do Ko-fi e GitHub Sponsors do cabeçalho, janela Sobre e resumo pós-otimização.',
+  'settings.general.hideSupportLinksHint': 'Oculta os links do Ko-fi e itch.io do cabeçalho, janela Sobre e resumo pós-otimização.',
   'scanner.modal.optimizeSupportNote': 'O PageVault economizou {saved} ({percent}%) — se foi útil, apoie o projeto:'
 }

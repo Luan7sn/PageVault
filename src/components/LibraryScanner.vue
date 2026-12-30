@@ -672,7 +672,7 @@ async function reportFinishedOperation(): Promise<void> {
     const supportActions = showGratitude
       ? [
           { label: t('support.kofi'), url: SUPPORT_LINKS.kofi },
-          { label: t('support.githubSponsors'), url: SUPPORT_LINKS.githubSponsors }
+          { label: t('support.itchIo'), url: SUPPORT_LINKS.itchIo }
         ]
       : undefined
 

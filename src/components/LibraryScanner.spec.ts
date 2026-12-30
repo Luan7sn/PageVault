@@ -470,7 +470,8 @@ describe('LibraryScanner', () => {
     expect(banner).not.toBeNull()
     expect(banner?.textContent).toContain('60.0%')
     expect(banner?.textContent).toContain('Ko-fi')
-    expect(banner?.textContent).toContain('GitHub Sponsors')
+    expect(banner?.textContent).toContain('itch.io ($0+)')
+    expect(banner?.textContent).not.toContain('GitHub Sponsors')
 
     const okBtn = Array.from(document.body.querySelectorAll('button')).find(b =>
       b.textContent?.trim() === 'OK' && b.closest('[role="dialog"]')

@@ -55,9 +55,11 @@ describe('AboutModal', () => {
     })
 
     const supportSection = wrapper.get('[data-testid="about-support-section"]')
+    expect(supportSection.text()).toContain('itch.io ($0+)')
+    expect(supportSection.text()).not.toContain('GitHub Sponsors')
     const kofiBtn = supportSection.findAll('button').find(b => b.text() === 'Ko-fi')
     await kofiBtn?.trigger('click')
-    expect(invoke).toHaveBeenCalledWith('open_external_url', { url: 'https://ko-fi.com/luan7sn' })
+    expect(invoke).toHaveBeenCalledWith('open_external_url', { url: 'https://ko-fi.com/mirror7' })
 
     useSettings().settings.value = {
       organizerPath: '',

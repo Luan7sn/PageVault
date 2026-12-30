@@ -6,8 +6,7 @@
 [![Platforms: Windows x64 | Linux x86_64](https://img.shields.io/badge/Platforms-Windows%20x64%20%7C%20Linux%20x86__64-blue.svg)](https://github.com/Luan7sn/PageVault/releases)
 [![CI](https://github.com/Luan7sn/PageVault/actions/workflows/ci.yml/badge.svg)](https://github.com/Luan7sn/PageVault/actions/workflows/ci.yml)
 [![Release](https://github.com/Luan7sn/PageVault/actions/workflows/release.yml/badge.svg)](https://github.com/Luan7sn/PageVault/actions/workflows/release.yml)
-[![Ko-fi](https://img.shields.io/badge/Support-Ko--fi-ff5e5b.svg)](https://ko-fi.com/luan7sn)
-[![GitHub Sponsors](https://img.shields.io/badge/Sponsor-GitHub-ea4aaa.svg)](https://github.com/sponsors/Luan7sn)
+[![Ko-fi](https://img.shields.io/badge/Support-Ko--fi-ff5e5b.svg)](https://ko-fi.com/mirror7)
 
 ---
 
@@ -89,7 +88,7 @@ Additional or specialized metadata extractors live outside the core app as optio
 
 ## Installation & Verification (Windows x64 & Linux x86_64)
 
-Download the latest release from **[GitHub Releases](https://github.com/Luan7sn/PageVault/releases)** or **[itch.io ($0+)](https://luan7sn.itch.io/pagevault)**:
+Download the latest release from **[GitHub Releases](https://github.com/Luan7sn/PageVault/releases)** or **[itch.io ($0+)](https://mirror7.itch.io/pagevault)**:
 
 ### Windows (x64)
 
@@ -174,9 +173,8 @@ npm run tauri build -- --bundles deb,rpm,appimage
 
 PageVault is **100% Free & Open-Source under GNU GPL-3.0**. There are no locked features, subscriptions, or telemetry. If PageVault saved you gigabytes of storage or hours of manual work and you'd like to support maintenance:
 
-- **Ko-fi:** https://ko-fi.com/luan7sn
-- **GitHub Sponsors:** https://github.com/sponsors/Luan7sn
-- **itch.io (Pay-What-You-Want `$0+`):** https://luan7sn.itch.io/pagevault
+- **Ko-fi:** https://ko-fi.com/mirror7
+- **itch.io (Pay-What-You-Want `$0+`):** https://mirror7.itch.io/pagevault
 
 *(You can hide all support links from the UI at any time in **Settings → General → Hide voluntary support links**.)*
 
