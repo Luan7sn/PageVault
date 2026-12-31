@@ -4,7 +4,7 @@ export interface ThirdPartyLicense {
   role: string
 }
 
-export const APP_VERSION = '1.0.0'
+export const APP_VERSION = '1.0.1'
 export const APP_LICENSE = 'GNU GPL-3.0 (GPL-3.0-only)'
 
 export const THIRD_PARTY_LICENSES: readonly ThirdPartyLicense[] = [

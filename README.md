@@ -8,6 +8,15 @@
 [![Release](https://github.com/Luan7sn/PageVault/actions/workflows/release.yml/badge.svg)](https://github.com/Luan7sn/PageVault/actions/workflows/release.yml)
 [![Ko-fi](https://img.shields.io/badge/Support-Ko--fi-ff5e5b.svg)](https://ko-fi.com/mirror7)
 
+<p align="center">
+  <a href="https://github.com/Luan7sn/PageVault/releases/latest">
+    <img src="https://img.shields.io/badge/Download_Latest-Windows_%26_Linux-a855f7?style=for-the-badge&logo=github&logoColor=white" alt="Download Latest Release (Windows & Linux)" />
+  </a>
+  <a href="https://mirror7.itch.io/pagevault">
+    <img src="https://img.shields.io/badge/itch.io-Download_%28%240%2B%29-fa5c5c?style=for-the-badge&logo=itch.io&logoColor=white" alt="Download on itch.io ($0+)" />
+  </a>
+</p>
+
 ---
 
 PageVault is built with **Tauri 2 + Rust + Vue 3 + TypeScript** for collectors, self-hosters, and readers using **Mihon / Aniyomi**, **Komga**, **Kavita**, **Suwayomi**, e-readers, and `.cbz` apps.
@@ -15,6 +24,10 @@ PageVault is built with **Tauri 2 + Rust + Vue 3 + TypeScript** for collectors, 
 - **100% Free & Open-Source (GNU GPL-3.0):** No DRM, no paywalls, no feature locks, no telemetry.
 - **100% Offline & Local-First:** All scanning, hashing, extraction, optimization, and `.cbz` packing run locally on your machine. Network requests occur only when you explicitly click a metadata lookup button.
 - **Non-Destructive by Design:** Your original `Library` folder is never overwritten; optimized output goes to a separate `Optimized` folder, and user-initiated cleanups default to the **system Recycle Bin / Trash**.
+
+<p align="center">
+  <img src="docs/assets/library-scanner.png" alt="PageVault Library Scanner & Health Dashboard" width="860" />
+</p>
 
 ---
 
@@ -36,6 +49,16 @@ Scan  ──▶  Extract (.zip/.cbz)  ──▶  Organize (Dry-Run)  ──▶  
 - **Integrity Checker:** Detects corrupted `.cbz`/`.zip` archives, truncated/0-byte images, and empty chapters before long batch runs.
 - **Metadata Editor & Batch Edit:** Fetch from **AniList**, **MangaDex**, or **MangaUpdates**, inspect tags alphabetically in **View Tags**, and batch-edit multiple series at once.
 - **Productivity & Polish:** Batch Queue & Profiles, drag-and-drop folders/archives, Light/Dark themes, **EN / PT-BR** UI, keyboard shortcuts (`?`), and an integrated Execution Log Viewer.
+
+---
+
+## Screenshots
+
+| | |
+|---|---|
+| ![1-Chapter Savings Simulator](docs/assets/savings-simulator.png)<br>**1-Chapter Savings Simulator** — Compare Original vs WebP / AVIF / JPEG XL before committing | ![Optimizer Settings & Device Presets](docs/assets/optimizer.png)<br>**Presets, Codecs & Optimizer Settings** — Device presets, quality, grayscale, and `.cbz` target |
+| ![Duplicate Finder](docs/assets/duplicate-finder.png)<br>**Duplicate Finder** — Perceptual hashing (pHash/dHash), side-by-side comparison & Dry-Run | ![Metadata Editor](docs/assets/metadata-editor.png)<br>**Metadata Editor** — Fetch from AniList, MangaDex, or MangaUpdates & manage tags |
+| ![Organize Dry-Run Preview](docs/assets/organizer.png)<br>**Organize Dry-Run Preview** — Preview folder moves and cover generation safely | ![Library Integrity Checker](docs/assets/integrity-checker.png)<br>**Library Integrity Checker** — Catch corrupted `.cbz`/`.zip` archives and 0-byte pages |
 
 ---
 
@@ -94,7 +117,7 @@ Download the latest release from **[GitHub Releases](https://github.com/Luan7sn/
 
 1. **NSIS Installer (`PageVault_*_x64-setup.exe`)** — Standard per-user Windows installer (English & Portuguese BR).
 2. **MSI Installer (`PageVault_*_x64_en-US.msi`)** — Windows Installer package.
-3. **Portable (`PageVault-v1.0.0-windows-x64-portable.zip`)** — Extract anywhere and run `pagevault.exe` (`avifenc.exe` and `cjxl.exe` are included alongside it).
+3. **Portable (`PageVault-v1.0.1-windows-x64-portable.zip`)** — Extract anywhere and run `pagevault.exe` (`avifenc.exe` and `cjxl.exe` are included alongside it).
 
 ### Linux (x86_64)
 
@@ -112,7 +135,7 @@ Download the latest release from **[GitHub Releases](https://github.com/Luan7sn/
 
 **Windows (PowerShell):**
 ```powershell
-Get-FileHash .\PageVault-v1.0.0-windows-x64-portable.zip -Algorithm SHA256
+Get-FileHash .\PageVault-v1.0.1-windows-x64-portable.zip -Algorithm SHA256
 ```
 
 **Linux (bash):**
@@ -124,7 +147,7 @@ Compare the output against the corresponding entry in `SHA256SUMS.txt` attached 
 
 ### Windows SmartScreen Notice
 
-`v1.0.0` is an unsigned, community-built open-source release. On first launch or install, **Windows Defender SmartScreen** may show a *"Windows protected your PC"* prompt — click **More info → Run anyway** after verifying the file hash against `SHA256SUMS.txt` from the official GitHub Release.
+PageVault releases are currently unsigned, community-built open-source builds. On first launch or install, **Windows Defender SmartScreen** may show a *"Windows protected your PC"* prompt — click **More info → Run anyway** after verifying the file hash against `SHA256SUMS.txt` from the official GitHub Release.
 
 ### Default Folders
 

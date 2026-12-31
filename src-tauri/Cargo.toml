@@ -1,6 +1,6 @@
 [package]
 name = "pagevault"
-version = "1.0.0"
+version = "1.0.1"
 description = "Local-first desktop suite to organize, edit ComicInfo metadata, and optimize manga & comic libraries into WebP/AVIF/JXL and .cbz archives."
 authors = ["Luan Nascimento"]
 license = "GPL-3.0-only"

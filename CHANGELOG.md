@@ -4,6 +4,20 @@ All notable changes to **PageVault** will be documented in this file.
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.1] - 2026-12-31
+
+### Added
+- **Linux x86_64 Packaging & CI:** Automated GitHub Actions builds for `.AppImage`, `.deb`, and `.rpm` with bundled static `avifenc` and `cjxl` sidecars (`scripts/fetch-linux-sidecars.sh`), unified cross-platform `SHA256SUMS.txt`, and cross-platform CI checks.
+- **First-Launch Default Folders:** Automatically creates `Inbox`, `Library`, and `Optimized` folders on startup when using default paths.
+- **Documentation & Showcase:** Added UI screenshots and direct Download CTA buttons to `README.md`.
+
+### Changed
+- **Support Links:** Removed GitHub Sponsors links and updated Ko-fi and itch.io links across the UI and documentation.
+
+### Fixed
+- **Cross-Platform Metadata & Build:** Normalized `ComicInfo.xml` line endings to LF across platforms and resolved a non-Windows `unused_mut` compiler warning in `optimizer.rs`.
+- **Duplicate Finder UI:** Widened the `Hash algorithm` dropdown so `pHash (DCT perceptual)` is no longer clipped.
+
 ## [1.0.0] - 2026-12-27
 
 ### Added

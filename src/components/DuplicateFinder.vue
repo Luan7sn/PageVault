@@ -352,7 +352,7 @@ onMounted(async () => {
         </div>
 
         <!-- Algorithm, Tolerance & Scan Action -->
-        <div class="grid items-end gap-3 pt-1 sm:grid-cols-[180px_1fr_auto]">
+        <div class="grid items-end gap-3 pt-1 sm:grid-cols-[minmax(230px,max-content)_1fr_auto]">
           <div class="flex flex-col gap-1">
             <label for="dup-algo" class="text-xs font-medium text-zinc-400">{{ t('duplicates.algorithm') }}</label>
             <select id="dup-algo" v-model="algorithm" :disabled="busy">

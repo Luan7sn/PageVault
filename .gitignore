@@ -34,5 +34,6 @@ Optimized/
 roadmap.md
 roadmap-archive.md
 .agents/
-docs/
+docs/*
+!docs/assets/
 .vscode/
